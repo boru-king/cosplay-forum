@@ -1,0 +1,96 @@
+import { createRouter, createWebHistory } from 'vue-router'
+
+const routes = [
+  {
+    path: '/',
+    name: 'Home',
+    component: () => import('@/views/Home.vue'),
+    meta: { title: '首页' }
+  },
+  {
+    path: '/login',
+    name: 'Login',
+    component: () => import('@/views/Login.vue'),
+    meta: { title: '登录', requiresAuth: false }
+  },
+  {
+    path: '/register',
+    name: 'Register',
+    component: () => import('@/views/Register.vue'),
+    meta: { title: '注册', requiresAuth: false }
+  },
+  {
+    path: '/posts',
+    name: 'Posts',
+    component: () => import('@/views/Posts.vue'),
+    meta: { title: '作品列表' }
+  },
+  {
+    path: '/posts/:id',
+    name: 'PostDetail',
+    component: () => import('@/views/PostDetail.vue'),
+    meta: { title: '作品详情' }
+  },
+  {
+    path: '/posts/create',
+    name: 'PostCreate',
+    component: () => import('@/views/PostCreate.vue'),
+    meta: { title: '发布作品', requiresAuth: true }
+  },
+  {
+    path: '/user/:id',
+    name: 'UserProfile',
+    component: () => import('@/views/UserProfile.vue'),
+    meta: { title: '个人主页' }
+  },
+  {
+    path: '/profile',
+    name: 'Profile',
+    component: () => import('@/views/Profile.vue'),
+    meta: { title: '个人设置', requiresAuth: true }
+  },
+  {
+    path: '/admin',
+    name: 'AdminDashboard',
+    component: () => import('@/views/AdminDashboard.vue'),
+    meta: { title: '管理员后台', requiresAuth: true, requiresAdmin: true }
+  },
+  {
+    path: '/:pathMatch(.*)*',
+    name: 'NotFound',
+    component: () => import('@/views/NotFound.vue'),
+    meta: { title: '404' }
+  }
+]
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes
+})
+
+// 路由守卫
+router.beforeEach(async (to, from, next) => {
+  // 检查是否需要认证
+  if (to.meta.requiresAuth) {
+    // 动态导入store避免循环依赖
+    const { useUserStore } = await import('@/stores/user')
+    const userStore = useUserStore()
+    const token = localStorage.getItem('token')
+    
+    if (!token) {
+      next({ name: 'Login', query: { redirect: to.fullPath } })
+      return
+    }
+  }
+
+  // 检查是否需要管理员权限（后端会验证，这里只做基本检查）
+  if (to.meta.requiresAdmin) {
+    // 后端会验证JWT token中的角色，如果权限不足会返回403
+    // 前端这里只确保已登录即可
+  }
+  
+  next()
+})
+
+export default router
+

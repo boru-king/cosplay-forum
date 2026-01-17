@@ -1,0 +1,76 @@
+version: '3.8'
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: cos-forum-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: 123456
+      MYSQL_DATABASE: cosplay_forum
+      MYSQL_USER: cosforum
+      MYSQL_PASSWORD: 123456
+      TZ: Asia/Shanghai
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./cos-forum/test-data.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_general_ci
+    networks:
+      - cos-forum-network
+    restart: unless-stopped
+
+  redis:
+    image: redis:6.0-alpine
+    container_name: cos-forum-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    networks:
+      - cos-forum-network
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ./cos-forum
+      dockerfile: Dockerfile
+    container_name: cos-forum-backend
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/cosplay_forum?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=UTF-8
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: 123456
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./cos-forum/uploads:/app/uploads
+    depends_on:
+      - mysql
+      - redis
+    networks:
+      - cos-forum-network
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./cos-forum-ui
+      dockerfile: Dockerfile
+    container_name: cos-forum-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    networks:
+      - cos-forum-network
+    restart: unless-stopped
+
+volumes:
+  mysql_data:
+  redis_data:
+
+networks:
+  cos-forum-network:
+    driver: bridge

@@ -1,0 +1,60 @@
+spring:
+  application:
+    name: cos-forum
+  datasource:
+    url: jdbc:mysql://localhost:3306/cosplay_forum?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=UTF-8
+    username: root
+    password: 123456
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      database: 0
+      timeout: 10000ms  # 新增：Redis连接超时时间，避免阻塞
+  jackson:
+    time-zone: Asia/Shanghai
+    default-property-inclusion: non_null
+    date-format: yyyy-MM-dd
+    serialization:
+      write-dates-as-timestamps: false
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    db-config:
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+jwt:
+  secret: "cosforum2026@springboot&redis&mysql80#randomkey"
+  access-token-expire-minutes: 60
+  refresh-token-expire-days: 7
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+# 文件上传配置
+file:
+  upload:
+    path: ./uploads
+    url-prefix: http://localhost:8080/uploads
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 20MB
+      max-request-size: 100MB
+      file-size-threshold: 2KB
+      location: ${file.upload.path:./uploads}
+
+server:
+  port: 8080
+  tomcat:
+    max-swallow-size: 100MB
+

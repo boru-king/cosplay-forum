@@ -1,0 +1,371 @@
+package com.cosforum.service.impl;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.cosforum.common.ErrorCode;
+import com.cosforum.common.exception.BusinessException;
+import com.cosforum.dto.*;
+import com.cosforum.entity.*;
+import com.cosforum.mapper.*;
+import com.cosforum.service.PostService;
+import com.cosforum.service.TagService;
+import com.cosforum.util.SensitiveWordFilter;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements PostService {
+
+    private final UserMapper userMapper;
+    private final TagService tagService;
+    private final PostTagMapper postTagMapper;
+    private final PostLikeMapper postLikeMapper;
+    private final FavoriteItemMapper favoriteItemMapper;
+    private final ObjectMapper objectMapper;
+
+    private final SensitiveWordFilter sensitiveWordFilter;
+
+    public PostServiceImpl(UserMapper userMapper, TagService tagService,
+                          PostTagMapper postTagMapper, PostLikeMapper postLikeMapper,
+                          FavoriteItemMapper favoriteItemMapper, ObjectMapper objectMapper,
+                          SensitiveWordFilter sensitiveWordFilter) {
+        this.userMapper = userMapper;
+        this.tagService = tagService;
+        this.postTagMapper = postTagMapper;
+        this.postLikeMapper = postLikeMapper;
+        this.favoriteItemMapper = favoriteItemMapper;
+        this.objectMapper = objectMapper;
+        this.sensitiveWordFilter = sensitiveWordFilter;
+    }
+
+    @Override
+    @Transactional
+    public Long createPost(Long authorId, PostCreateRequest request) {
+        Post post = new Post();
+        post.setAuthorId(authorId);
+        
+        // 敏感词过滤
+        String filteredTitle = sensitiveWordFilter.filterSensitiveWords(request.getTitle());
+        String filteredContent = sensitiveWordFilter.filterSensitiveWords(request.getContent());
+        if (sensitiveWordFilter.containsSensitiveWord(request.getTitle()) || 
+            sensitiveWordFilter.containsSensitiveWord(request.getContent())) {
+            // 记录敏感词命中
+            sensitiveWordFilter.findSensitiveWords(request.getTitle() + " " + request.getContent())
+                    .forEach(sensitiveWordFilter::recordHit);
+        }
+        
+        post.setTitle(filteredTitle);
+        post.setCover(request.getCover());
+        post.setContent(filteredContent);
+        post.setWatermarkFlag(request.getWatermarkFlag() != null && request.getWatermarkFlag() ? 1 : 0);
+        post.setStatus(request.getStatus() != null ? request.getStatus() : 0);
+        post.setAuditStatus(1); // 默认已通过审核（开发/演示阶段，实际应用应该为0待审核）
+        post.setViewCount(0L);
+        post.setLikeCount(0L);
+        post.setFavCount(0L);
+        post.setCommentCount(0L);
+        post.setHotScore(0L);
+
+        // 处理图片列表
+        if (request.getImages() != null && !request.getImages().isEmpty()) {
+            try {
+                post.setImages(objectMapper.writeValueAsString(request.getImages()));
+            } catch (Exception e) {
+                throw new BusinessException(ErrorCode.SYSTEM_ERROR);
+            }
+        }
+
+        // 处理标签
+        setPostTags(post, request.getRoleTags(), request.getSeriesTags(), request.getStyleTags());
+
+        this.save(post);
+
+        // 关联标签
+        linkTagsToPost(post.getId(), request.getRoleTags(), "role");
+        linkTagsToPost(post.getId(), request.getSeriesTags(), "series");
+        linkTagsToPost(post.getId(), request.getStyleTags(), "style");
+
+        return post.getId();
+    }
+
+    @Override
+    @Transactional
+    public void updatePost(Long postId, Long authorId, PostUpdateRequest request) {
+        Post post = this.getById(postId);
+        if (post == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
+        if (!post.getAuthorId().equals(authorId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+
+        if (StringUtils.hasText(request.getTitle())) {
+            post.setTitle(request.getTitle());
+        }
+        if (request.getCover() != null) {
+            post.setCover(request.getCover());
+        }
+        if (request.getContent() != null) {
+            post.setContent(request.getContent());
+        }
+        if (request.getWatermarkFlag() != null) {
+            post.setWatermarkFlag(request.getWatermarkFlag() ? 1 : 0);
+        }
+        if (request.getStatus() != null) {
+            post.setStatus(request.getStatus());
+        }
+        if (request.getImages() != null) {
+            try {
+                post.setImages(objectMapper.writeValueAsString(request.getImages()));
+            } catch (Exception e) {
+                throw new BusinessException(ErrorCode.SYSTEM_ERROR);
+            }
+        }
+
+        // 更新标签
+        if (request.getRoleTags() != null || request.getSeriesTags() != null || request.getStyleTags() != null) {
+            setPostTags(post, request.getRoleTags(), request.getSeriesTags(), request.getStyleTags());
+            // 删除旧标签关联
+            postTagMapper.delete(new LambdaQueryWrapper<PostTag>().eq(PostTag::getPostId, postId));
+            // 重新关联标签
+            linkTagsToPost(postId, request.getRoleTags(), "role");
+            linkTagsToPost(postId, request.getSeriesTags(), "series");
+            linkTagsToPost(postId, request.getStyleTags(), "style");
+        }
+
+        this.updateById(post);
+    }
+
+    @Override
+    @Transactional
+    public void deletePost(Long postId, Long authorId) {
+        Post post = this.getById(postId);
+        if (post == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
+        if (!post.getAuthorId().equals(authorId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+        this.removeById(postId);
+    }
+
+    @Override
+    public PostResponse getPostById(Long postId, Long currentUserId) {
+        Post post = this.getById(postId);
+        if (post == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
+
+        return buildPostResponse(post, currentUserId);
+    }
+
+    @Override
+    public IPage<PostResponse> queryPosts(PostQueryRequest request, Long currentUserId) {
+        Page<Post> page = new Page<>(request.getPage(), request.getPageSize());
+        LambdaQueryWrapper<Post> wrapper = new LambdaQueryWrapper<>();
+
+        // 关键词搜索
+        if (StringUtils.hasText(request.getKeyword())) {
+            wrapper.and(w -> w.like(Post::getTitle, request.getKeyword())
+                    .or().like(Post::getContent, request.getKeyword()));
+        }
+
+        // 状态筛选
+        if (request.getStatus() != null) {
+            wrapper.eq(Post::getStatus, request.getStatus());
+        } else {
+            wrapper.eq(Post::getStatus, 0); // 默认只查正常状态
+        }
+
+        // 审核状态筛选
+        if (request.getAuditStatus() != null) {
+            wrapper.eq(Post::getAuditStatus, request.getAuditStatus());
+        } else {
+            // 默认只查已通过审核的作品
+            // 但如果作者查询自己的作品，可以看到待审核的
+            if (request.getAuthorId() != null && currentUserId != null && request.getAuthorId().equals(currentUserId)) {
+                // 作者查看自己的作品，可以包括待审核的
+                wrapper.in(Post::getAuditStatus, 0, 1); // 待审核和已通过
+            } else {
+                // 普通查询，只显示已通过审核的
+                wrapper.eq(Post::getAuditStatus, 1);
+            }
+        }
+
+        // 作者筛选
+        if (request.getAuthorId() != null) {
+            wrapper.eq(Post::getAuthorId, request.getAuthorId());
+        }
+
+        // 排序
+        if ("hot".equals(request.getSortBy())) {
+            wrapper.orderByDesc(Post::getHotScore);
+        } else if ("like".equals(request.getSortBy())) {
+            wrapper.orderByDesc(Post::getLikeCount);
+        } else {
+            wrapper.orderByDesc(Post::getCreatedAt);
+        }
+
+        IPage<Post> postPage = this.page(page, wrapper);
+
+        // 转换为响应对象
+        Page<PostResponse> responsePage = new Page<>(postPage.getCurrent(), postPage.getSize(), postPage.getTotal());
+        List<PostResponse> responses = postPage.getRecords().stream()
+                .map(post -> buildPostResponse(post, currentUserId))
+                .collect(Collectors.toList());
+        responsePage.setRecords(responses);
+
+        return responsePage;
+    }
+
+    @Override
+    public void incrementViewCount(Long postId) {
+        Post post = this.getById(postId);
+        if (post != null) {
+            post.setViewCount(post.getViewCount() + 1);
+            this.updateById(post);
+            calculateHotScore(postId);
+        }
+    }
+
+    @Override
+    public void incrementCommentCount(Long postId) {
+        Post post = this.getById(postId);
+        if (post != null) {
+            post.setCommentCount(post.getCommentCount() + 1);
+            this.updateById(post);
+            calculateHotScore(postId);
+        }
+    }
+
+    @Override
+    public void decrementCommentCount(Long postId) {
+        Post post = this.getById(postId);
+        if (post != null) {
+            post.setCommentCount(Math.max(0, post.getCommentCount() - 1));
+            this.updateById(post);
+            calculateHotScore(postId);
+        }
+    }
+
+    @Override
+    public void calculateHotScore(Long postId) {
+        Post post = this.getById(postId);
+        if (post == null) return;
+
+        // 热度算法：浏览量*1 + 点赞数*5 + 收藏数*3 + 评论数*2
+        long hotScore = post.getViewCount() * 1
+                + post.getLikeCount() * 5
+                + post.getFavCount() * 3
+                + post.getCommentCount() * 2;
+
+        post.setHotScore(hotScore);
+        this.updateById(post);
+    }
+
+    private void setPostTags(Post post, List<String> roleTags, List<String> seriesTags, List<String> styleTags) {
+        try {
+            if (roleTags != null) {
+                post.setRoleTags(objectMapper.writeValueAsString(roleTags));
+            }
+            if (seriesTags != null) {
+                post.setSeriesTags(objectMapper.writeValueAsString(seriesTags));
+            }
+            if (styleTags != null) {
+                post.setStyleTags(objectMapper.writeValueAsString(styleTags));
+            }
+        } catch (Exception e) {
+            throw new BusinessException(ErrorCode.SYSTEM_ERROR);
+        }
+    }
+
+    private void linkTagsToPost(Long postId, List<String> tagNames, String tagType) {
+        if (tagNames == null || tagNames.isEmpty()) return;
+        if (postId == null) return;
+
+        for (String tagName : tagNames) {
+            if (tagName == null || tagName.trim().isEmpty()) continue;
+            Tag tag = tagService.getOrCreateTag(tagName.trim(), tagType);
+            if (tag != null && tag.getId() != null) {
+                PostTag postTag = new PostTag();
+                postTag.setPostId(postId);
+                postTag.setTagId(tag.getId());
+                postTagMapper.insert(postTag);
+                tagService.incrementTagHotScore(tag.getId());
+            }
+        }
+    }
+
+    private PostResponse buildPostResponse(Post post, Long currentUserId) {
+        User author = userMapper.selectById(post.getAuthorId());
+        if (author == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
+
+        PostResponse.PostResponseBuilder builder = PostResponse.builder()
+                .id(post.getId())
+                .authorId(post.getAuthorId())
+                .authorName(author.getUsername())
+                .authorNickname(author.getNickname())
+                .authorAvatar(author.getAvatar())
+                .title(post.getTitle())
+                .cover(post.getCover())
+                .content(post.getContent())
+                .watermarkFlag(post.getWatermarkFlag())
+                .status(post.getStatus())
+                .auditStatus(post.getAuditStatus())
+                .auditReason(post.getAuditReason())
+                .viewCount(post.getViewCount())
+                .likeCount(post.getLikeCount())
+                .favCount(post.getFavCount())
+                .commentCount(post.getCommentCount())
+                .hotScore(post.getHotScore())
+                .createdAt(post.getCreatedAt())
+                .updatedAt(post.getUpdatedAt());
+
+        // 解析JSON字段
+        try {
+            if (StringUtils.hasText(post.getImages())) {
+                builder.images(objectMapper.readValue(post.getImages(), new TypeReference<List<String>>() {}));
+            }
+            if (StringUtils.hasText(post.getRoleTags())) {
+                builder.roleTags(objectMapper.readValue(post.getRoleTags(), new TypeReference<List<String>>() {}));
+            }
+            if (StringUtils.hasText(post.getSeriesTags())) {
+                builder.seriesTags(objectMapper.readValue(post.getSeriesTags(), new TypeReference<List<String>>() {}));
+            }
+            if (StringUtils.hasText(post.getStyleTags())) {
+                builder.styleTags(objectMapper.readValue(post.getStyleTags(), new TypeReference<List<String>>() {}));
+            }
+        } catch (Exception e) {
+            // 忽略解析错误
+        }
+
+        // 检查当前用户是否已点赞/收藏
+        if (currentUserId != null) {
+            long likeCount = postLikeMapper.selectCount(
+                    new LambdaQueryWrapper<PostLike>()
+                            .eq(PostLike::getPostId, post.getId())
+                            .eq(PostLike::getUserId, currentUserId));
+            builder.isLiked(likeCount > 0);
+
+            long favCount = favoriteItemMapper.selectCount(
+                    new LambdaQueryWrapper<FavoriteItem>()
+                            .eq(FavoriteItem::getPostId, post.getId())
+                            .eq(FavoriteItem::getUserId, currentUserId));
+            builder.isFavorited(favCount > 0);
+        } else {
+            builder.isLiked(false).isFavorited(false);
+        }
+
+        return builder.build();
+    }
+}

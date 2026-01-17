@@ -1,0 +1,52 @@
+package com.cosforum.controller;
+
+import com.cosforum.common.ApiResponse;
+import com.cosforum.dto.*;
+import com.cosforum.service.AuthUserService;
+import jakarta.validation.Valid;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/auth")
+public class AuthController {
+
+    private final AuthUserService authUserService;
+
+    public AuthController(AuthUserService authUserService) {
+        this.authUserService = authUserService;
+    }
+
+    @PostMapping("/register")
+    public ApiResponse<Long> register(@Valid @RequestBody RegisterRequest request) {
+        Long userId = authUserService.register(request);
+        return ApiResponse.success(userId);
+    }
+
+    @PostMapping("/login")
+    public ApiResponse<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
+        String token = authUserService.login(request);
+        UserProfileResponse profile = authUserService.getProfileByAccount(request.getAccount());
+        return ApiResponse.success(LoginResponse.builder().token(token).profile(profile).build());
+    }
+
+    @GetMapping("/profile")
+    public ApiResponse<UserProfileResponse> profile(Authentication authentication) {
+        String username = authentication.getName();
+        return ApiResponse.success(authUserService.getProfile(username));
+    }
+
+    @PutMapping("/profile")
+    public ApiResponse<UserProfileResponse> updateProfile(
+            Authentication authentication,
+            @Valid @RequestBody UpdateProfileRequest request) {
+        String username = authentication.getName();
+        return ApiResponse.success(authUserService.updateProfile(username, request));
+    }
+
+    @GetMapping("/user/{userId}")
+    public ApiResponse<UserHomePageResponse> getUserHomePage(@PathVariable Long userId) {
+        return ApiResponse.success(authUserService.getUserHomePage(userId));
+    }
+}
+
