@@ -58,3 +58,9 @@ server:
   tomcat:
     max-swallow-size: 100MB
 
+watermark:
+  text: cosplay-forum.com
+  opacity: 0.6
+  font:
+    size: 32
+    color: "#FFFFFF"

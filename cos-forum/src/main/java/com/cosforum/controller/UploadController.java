@@ -1,12 +1,17 @@
 package com.cosforum.controller;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.cosforum.common.ApiResponse;
+import com.cosforum.entity.User;
+import com.cosforum.mapper.UserMapper;
+import com.cosforum.util.ImageWatermarkUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -28,11 +33,34 @@ public class UploadController {
     @Value("${file.upload.url-prefix:http://localhost:8080/uploads}")
     private String urlPrefix;
 
+    private final ImageWatermarkUtil imageWatermarkUtil;
+    private final UserMapper userMapper;
+
+    public UploadController(ImageWatermarkUtil imageWatermarkUtil, UserMapper userMapper) {
+        this.imageWatermarkUtil = imageWatermarkUtil;
+        this.userMapper = userMapper;
+    }
+
     @PostMapping
-    public ApiResponse<UploadResponse> uploadFile(MultipartFile file, Authentication authentication) {
+    public ApiResponse<UploadResponse> uploadFile(
+            MultipartFile file, 
+            @RequestParam(required = false) String addWatermark,
+            Authentication authentication) {
         try {
+            // 处理字符串形式的布尔值参数（Element Plus可能传递字符串）
+            Boolean shouldAddWatermark = false;
+            if (addWatermark != null) {
+                shouldAddWatermark = "true".equalsIgnoreCase(addWatermark) 
+                        || Boolean.parseBoolean(addWatermark)
+                        || "1".equals(addWatermark);
+            }
+            
             logger.info("收到文件上传请求，认证用户: {}", authentication != null ? authentication.getName() : "未认证");
-            logger.info("文件名: {}, 文件大小: {}", file != null ? file.getOriginalFilename() : "null", file != null ? file.getSize() : 0);
+            logger.info("文件名: {}, 文件大小: {}, 添加水印参数(原始): {}, 添加水印(处理后): {}", 
+                    file != null ? file.getOriginalFilename() : "null", 
+                    file != null ? file.getSize() : 0,
+                    addWatermark,
+                    shouldAddWatermark);
             
             if (file == null || file.isEmpty()) {
                 logger.warn("文件为空");
@@ -82,6 +110,44 @@ public class UploadController {
                 logger.info("文件保存成功: {}", filename);
             }
 
+            // 如果需要添加水印且是图片文件
+            if (shouldAddWatermark && isImageFile(extension)) {
+                logger.info("开始为图片添加水印: {}", filename);
+                
+                // 获取用户信息作为水印文字
+                String watermarkText = null;
+                if (authentication != null) {
+                    try {
+                        String username = authentication.getName();
+                        User user = userMapper.selectOne(
+                                new LambdaQueryWrapper<User>()
+                                        .eq(User::getUsername, username));
+                        if (user != null) {
+                            // 优先使用昵称，如果没有昵称则使用用户名
+                            watermarkText = (user.getNickname() != null && !user.getNickname().trim().isEmpty())
+                                    ? user.getNickname()
+                                    : user.getUsername();
+                            logger.info("使用用户名称作为水印: {}", watermarkText);
+                        }
+                    } catch (Exception e) {
+                        logger.warn("获取用户信息失败，使用默认水印文字", e);
+                    }
+                }
+                
+                boolean watermarkSuccess = imageWatermarkUtil.addWatermark(filePath, watermarkText);
+                if (watermarkSuccess) {
+                    logger.info("水印添加成功: {}, 水印文字: {}", filename, watermarkText);
+                } else {
+                    logger.warn("水印添加失败，但文件已保存: {}", filename);
+                }
+            } else {
+                if (!Boolean.TRUE.equals(addWatermark)) {
+                    logger.info("未启用水印保护，跳过水印处理");
+                } else if (!isImageFile(extension)) {
+                    logger.info("非图片文件，跳过水印处理: {}", extension);
+                }
+            }
+
             // 返回文件URL
             String url = urlPrefix + "/" + filename;
             logger.info("文件上传成功，URL: {}", url);
@@ -105,6 +171,17 @@ public class UploadController {
         extension = extension.toLowerCase();
         for (String allowed : allowedExtensions) {
             if (allowed.equals(extension)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isImageFile(String extension) {
+        String[] imageExtensions = {".jpg", ".jpeg", ".png", ".gif", ".bmp"};
+        extension = extension.toLowerCase();
+        for (String imgExt : imageExtensions) {
+            if (imgExt.equals(extension)) {
                 return true;
             }
         }

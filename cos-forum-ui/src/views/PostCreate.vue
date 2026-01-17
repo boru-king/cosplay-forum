@@ -18,6 +18,7 @@
               :on-success="handleCoverSuccess"
               :on-error="handleUploadError"
               :headers="uploadHeaders"
+              :data="getUploadData"
             >
               <el-image v-if="form.cover" :src="form.cover" class="cover" />
               <el-icon v-else class="cover-uploader-icon"><Plus /></el-icon>
@@ -32,6 +33,7 @@
               :on-remove="handleRemove"
               :limit="9"
               :headers="uploadHeaders"
+              :data="getUploadData"
             >
               <el-icon><Plus /></el-icon>
             </el-upload>
@@ -114,6 +116,17 @@ const uploadHeaders = computed(() => {
   const token = userStore.token
   return token ? { Authorization: `Bearer ${token}` } : {}
 })
+
+// 上传时传递的数据（根据水印开关）
+// Element Plus Upload 组件的 data 属性需要是函数形式，函数会在上传时被调用
+const getUploadData = () => {
+  // 直接访问 form.watermarkFlag，确保获取最新值
+  const shouldAddWatermark = !!form.watermarkFlag
+  console.log('上传数据函数被调用 - 添加水印:', shouldAddWatermark, 'watermarkFlag:', form.watermarkFlag, '类型:', typeof form.watermarkFlag)
+  return {
+    addWatermark: shouldAddWatermark
+  }
+}
 
 const form = reactive({
   title: '',

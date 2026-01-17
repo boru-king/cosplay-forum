@@ -11,13 +11,18 @@ import com.cosforum.entity.*;
 import com.cosforum.mapper.*;
 import com.cosforum.service.PostService;
 import com.cosforum.service.TagService;
+import com.cosforum.util.ImageWatermarkUtil;
 import com.cosforum.util.SensitiveWordFilter;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -30,13 +35,16 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
     private final PostLikeMapper postLikeMapper;
     private final FavoriteItemMapper favoriteItemMapper;
     private final ObjectMapper objectMapper;
-
     private final SensitiveWordFilter sensitiveWordFilter;
+    private final ImageWatermarkUtil imageWatermarkUtil;
+
+    @org.springframework.beans.factory.annotation.Value("${file.upload.path:./uploads}")
+    private String uploadPath;
 
     public PostServiceImpl(UserMapper userMapper, TagService tagService,
                           PostTagMapper postTagMapper, PostLikeMapper postLikeMapper,
                           FavoriteItemMapper favoriteItemMapper, ObjectMapper objectMapper,
-                          SensitiveWordFilter sensitiveWordFilter) {
+                          SensitiveWordFilter sensitiveWordFilter, ImageWatermarkUtil imageWatermarkUtil) {
         this.userMapper = userMapper;
         this.tagService = tagService;
         this.postTagMapper = postTagMapper;
@@ -44,6 +52,7 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
         this.favoriteItemMapper = favoriteItemMapper;
         this.objectMapper = objectMapper;
         this.sensitiveWordFilter = sensitiveWordFilter;
+        this.imageWatermarkUtil = imageWatermarkUtil;
     }
 
     @Override
@@ -81,6 +90,11 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
             } catch (Exception e) {
                 throw new BusinessException(ErrorCode.SYSTEM_ERROR);
             }
+        }
+
+        // 如果启用了水印保护，对已上传的图片添加水印
+        if (request.getWatermarkFlag() != null && request.getWatermarkFlag()) {
+            addWatermarkToImages(request.getImages(), request.getCover(), authorId);
         }
 
         // 处理标签
@@ -269,6 +283,83 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
 
         post.setHotScore(hotScore);
         this.updateById(post);
+    }
+
+    /**
+     * 为已上传的图片添加水印（在发布作品时调用）
+     */
+    private void addWatermarkToImages(List<String> imageUrls, String coverUrl, Long authorId) {
+        try {
+            // 获取用户信息作为水印文字
+            String watermarkText = null;
+            User user = userMapper.selectById(authorId);
+            if (user != null) {
+                watermarkText = (user.getNickname() != null && !user.getNickname().trim().isEmpty())
+                        ? user.getNickname()
+                        : user.getUsername();
+            }
+
+            // 处理封面图
+            if (coverUrl != null && !coverUrl.trim().isEmpty()) {
+                addWatermarkToImage(coverUrl, watermarkText);
+            }
+
+            // 处理作品图片列表
+            if (imageUrls != null && !imageUrls.isEmpty()) {
+                for (String imageUrl : imageUrls) {
+                    if (imageUrl != null && !imageUrl.trim().isEmpty()) {
+                        addWatermarkToImage(imageUrl, watermarkText);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            // 水印添加失败不影响作品发布
+            org.slf4j.LoggerFactory.getLogger(PostServiceImpl.class)
+                    .warn("为图片添加水印时发生错误，但继续发布作品", e);
+        }
+    }
+
+    /**
+     * 为单个图片添加水印
+     */
+    private void addWatermarkToImage(String imageUrl, String watermarkText) {
+        try {
+            // 从URL中提取文件名
+            // URL格式: http://localhost:8080/uploads/filename.jpg
+            String filename = imageUrl.substring(imageUrl.lastIndexOf("/") + 1);
+            
+            // 构建文件路径
+            Path uploadDir = Paths.get(uploadPath).toAbsolutePath().normalize();
+            Path filePath = uploadDir.resolve(filename);
+            
+            // 检查文件是否存在
+            if (!Files.exists(filePath)) {
+                org.slf4j.LoggerFactory.getLogger(PostServiceImpl.class)
+                        .warn("图片文件不存在，跳过水印处理: {}", filePath);
+                return;
+            }
+            
+            // 检查是否是图片文件
+            String lowerFilename = filename.toLowerCase();
+            if (!lowerFilename.endsWith(".jpg") && !lowerFilename.endsWith(".jpeg") 
+                    && !lowerFilename.endsWith(".png") && !lowerFilename.endsWith(".gif")
+                    && !lowerFilename.endsWith(".bmp")) {
+                return;
+            }
+            
+            // 添加水印
+            boolean success = imageWatermarkUtil.addWatermark(filePath, watermarkText);
+            if (success) {
+                org.slf4j.LoggerFactory.getLogger(PostServiceImpl.class)
+                        .info("成功为图片添加水印: {}, 水印文字: {}", filename, watermarkText);
+            } else {
+                org.slf4j.LoggerFactory.getLogger(PostServiceImpl.class)
+                        .warn("为图片添加水印失败: {}", filename);
+            }
+        } catch (Exception e) {
+            org.slf4j.LoggerFactory.getLogger(PostServiceImpl.class)
+                    .warn("处理图片水印时发生错误: {}", imageUrl, e);
+        }
     }
 
     private void setPostTags(Post post, List<String> roleTags, List<String> seriesTags, List<String> styleTags) {

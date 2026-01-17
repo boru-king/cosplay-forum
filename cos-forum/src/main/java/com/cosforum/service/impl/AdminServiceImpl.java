@@ -37,6 +37,7 @@ public class AdminServiceImpl implements AdminService {
     private final PostLikeMapper postLikeMapper;
     private final FavoriteItemMapper favoriteItemMapper;
     private final CommentMapper commentMapper;
+    private final OpLogUtil opLogUtil;  // 新增：声明 OpLogUtil 字段
 
     public AdminServiceImpl(
             PostMapper postMapper,
@@ -44,13 +45,15 @@ public class AdminServiceImpl implements AdminService {
             UserMapper userMapper,
             PostLikeMapper postLikeMapper,
             FavoriteItemMapper favoriteItemMapper,
-            CommentMapper commentMapper) {
+            CommentMapper commentMapper,
+            OpLogUtil opLogUtil) {  // 新增：构造函数参数
         this.postMapper = postMapper;
         this.postService = postService;
         this.userMapper = userMapper;
         this.postLikeMapper = postLikeMapper;
         this.favoriteItemMapper = favoriteItemMapper;
         this.commentMapper = commentMapper;
+        this.opLogUtil = opLogUtil;  // 新增：赋值操作
     }
 
     @Override
