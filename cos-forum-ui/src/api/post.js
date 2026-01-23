@@ -38,10 +38,25 @@ export const postApi = {
     })
   },
 
-  // 取消收藏
-  removeFavorite(postId, folderId) {
+  // 取消收藏（folderId可选，不传则删除所有收藏）
+  removeFavorite(postId, folderId = null) {
+    const params = folderId ? { folderId } : {}
     return request.delete(`/interactions/posts/${postId}/favorite`, {
-      params: { folderId }
+      params
+    })
+  },
+
+  // 获取用户收藏的作品
+  getFavorites(page = 1, pageSize = 20) {
+    return request.get('/posts/favorites', {
+      params: { page, pageSize }
+    })
+  },
+
+  // 获取收藏夹中的作品
+  getFavoritesByFolder(folderId, page = 1, pageSize = 20) {
+    return request.get(`/posts/favorites/folder/${folderId}`, {
+      params: { page, pageSize }
     })
   }
 }

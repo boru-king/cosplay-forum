@@ -20,6 +20,7 @@ public class UserHomePageResponse {
     private String intro;
     private Integer gender;
     private LocalDate birthday;
+    private String email; // 邮箱（仅自己可见或根据隐私设置）
     private String tags;
     private LocalDateTime createdAt;
     
@@ -28,5 +29,8 @@ public class UserHomePageResponse {
     private Long likeCount;      // 获得点赞数
     private Long favoriteCount;  // 收藏数
     private Long followerCount; // 粉丝数（如果后续需要）
+    
+    // 个人主页配置
+    private String homepageConfig; // JSON格式的个人主页配置
 }
 

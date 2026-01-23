@@ -12,6 +12,7 @@
       >
         <el-menu-item index="home">首页</el-menu-item>
         <el-menu-item index="posts">作品</el-menu-item>
+        <el-menu-item index="topics">话题讨论</el-menu-item>
       </el-menu>
       <div class="header-right">
         <template v-if="userStore.token">
@@ -27,7 +28,10 @@
             </span>
             <template #dropdown>
               <el-dropdown-menu>
+                <el-dropdown-item command="homepage">我的主页</el-dropdown-item>
+                <el-dropdown-item command="favorites">我的收藏</el-dropdown-item>
                 <el-dropdown-item command="profile">个人设置</el-dropdown-item>
+                <el-dropdown-item v-if="isAdmin" command="admin" divided>后台管理</el-dropdown-item>
                 <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
               </el-dropdown-menu>
             </template>
@@ -47,25 +51,49 @@ import { computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { Plus, ArrowDown } from '@element-plus/icons-vue'
+import request from '@/utils/request'
 
 const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
 
+// 检查是否为管理员（从userInfo中的roles字段判断）
+const isAdmin = computed(() => {
+  const userInfo = userStore.userInfo
+  if (!userInfo) return false
+  
+  // 检查roles字段是否包含ADMIN角色
+  if (userInfo.roles && Array.isArray(userInfo.roles)) {
+    return userInfo.roles.includes('ADMIN')
+  }
+  
+  return false
+})
+
 const activeIndex = computed(() => {
   if (route.path === '/') return 'home'
   if (route.path.startsWith('/posts')) return 'posts'
+  if (route.path.startsWith('/topics')) return 'topics'
   return ''
 })
 
 const handleSelect = (key) => {
   if (key === 'home') router.push('/')
   if (key === 'posts') router.push('/posts')
+  if (key === 'topics') router.push('/topics')
 }
 
 const handleCommand = (command) => {
-  if (command === 'profile') {
+  if (command === 'homepage') {
+    if (userStore.userInfo?.id) {
+      router.push(`/user/${userStore.userInfo.id}`)
+    }
+  } else if (command === 'favorites') {
+    router.push('/favorites')
+  } else if (command === 'profile') {
     router.push('/profile')
+  } else if (command === 'admin') {
+    router.push('/admin')
   } else if (command === 'logout') {
     userStore.logout()
   }

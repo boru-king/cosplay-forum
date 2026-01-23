@@ -85,6 +85,27 @@ public class PostController {
         return ApiResponse.success(page);
     }
 
+    @GetMapping("/favorites")
+    public ApiResponse<IPage<PostResponse>> getUserFavorites(
+            @RequestParam(defaultValue = "1") Integer page,
+            @RequestParam(defaultValue = "20") Integer pageSize,
+            Authentication authentication) {
+        User user = getUserFromAuth(authentication);
+        IPage<PostResponse> favorites = postService.getUserFavorites(user.getId(), page, pageSize);
+        return ApiResponse.success(favorites);
+    }
+
+    @GetMapping("/favorites/folder/{folderId}")
+    public ApiResponse<IPage<PostResponse>> getFavoritesByFolder(
+            @PathVariable Long folderId,
+            @RequestParam(defaultValue = "1") Integer page,
+            @RequestParam(defaultValue = "20") Integer pageSize,
+            Authentication authentication) {
+        User user = getUserFromAuth(authentication);
+        IPage<PostResponse> favorites = postService.getFavoritesByFolder(user.getId(), folderId, page, pageSize);
+        return ApiResponse.success(favorites);
+    }
+
     private User getUserFromAuth(Authentication authentication) {
         String username = authentication.getName();
         return userMapper.selectOne(

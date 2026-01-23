@@ -1,11 +1,15 @@
 package com.cosforum.service;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.cosforum.dto.AppealHandleRequest;
+import com.cosforum.dto.AppealResponse;
 import com.cosforum.dto.PostAuditRequest;
-import com.cosforum.dto.PostResponse;
 import com.cosforum.dto.PostQueryRequest;
+import com.cosforum.dto.PostResponse;
 import com.cosforum.dto.StatisticsResponse;
 import com.cosforum.entity.Post;
+
+import java.time.LocalDateTime;
 
 public interface AdminService {
     /**
@@ -34,7 +38,37 @@ public interface AdminService {
     void unbanUser(Long userId);
 
     /**
+     * 警告用户
+     */
+    void warnUser(Long userId, String reason, Long operatorId);
+
+    /**
+     * 禁言用户
+     */
+    void muteUser(Long userId, String reason, LocalDateTime endAt, Long operatorId);
+
+    /**
+     * 解禁言用户
+     */
+    void unmuteUser(Long userId);
+
+    /**
      * 获取统计数据
      */
     StatisticsResponse getStatistics();
+
+    /**
+     * 获取待处理申诉列表
+     */
+    IPage<AppealResponse> getPendingAppeals(Integer page, Integer pageSize);
+
+    /**
+     * 获取所有申诉列表
+     */
+    IPage<AppealResponse> getAllAppeals(Integer page, Integer pageSize, Integer status);
+
+    /**
+     * 处理申诉
+     */
+    void handleAppeal(Long appealId, AppealHandleRequest request, Long handlerId);
 }

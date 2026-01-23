@@ -27,6 +27,8 @@ public class UpdateProfileRequest {
 
     private String avatar;
 
-    private String tags; // JSON格式的兴趣标签
+    private String tags; // JSON格式的兴趣标签列表
+
+    private String homepageConfig; // JSON格式的个人主页配置（主题、布局等）
 }
 

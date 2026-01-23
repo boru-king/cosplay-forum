@@ -8,10 +8,23 @@
         v-model="commentContent"
         type="textarea"
         :rows="3"
-        placeholder="写下你的评论..."
+        placeholder="写下你的评论... 可以使用@用户名来提醒其他用户"
         maxlength="1000"
         show-word-limit
+        @input="handleCommentInput"
       />
+      <div v-if="mentionedUsers.length > 0" class="mentioned-users">
+        <span style="color: #909399; font-size: 12px;">已@: </span>
+        <el-tag
+          v-for="user in mentionedUsers"
+          :key="user"
+          size="small"
+          type="info"
+          style="margin-right: 4px;"
+        >
+          @{{ user }}
+        </el-tag>
+      </div>
       <div class="form-actions">
         <el-button @click="handleCancel">取消</el-button>
         <el-button type="primary" @click="handleSubmit" :loading="loading">
@@ -43,7 +56,7 @@
               <span class="floor" v-if="comment.floor">#{{ comment.floor }}</span>
               <span class="time">{{ formatTime(comment.createdAt) }}</span>
             </div>
-            <div class="comment-text">{{ comment.content }}</div>
+            <div class="comment-text" v-html="formatCommentContent(comment.content)"></div>
             <div class="comment-actions">
               <el-button
                 text
@@ -166,6 +179,29 @@ const loading = ref(false)
 const commentContent = ref('')
 const replyTo = ref(null)
 const replyContent = ref('')
+const mentionedUsers = ref([])
+
+// 提取@的用户名
+const extractMentions = (text) => {
+  if (!text) return []
+  const mentions = []
+  const regex = /@([\w\u4e00-\u9fa5]+)/g
+  let match
+  while ((match = regex.exec(text)) !== null) {
+    if (!mentions.includes(match[1])) {
+      mentions.push(match[1])
+    }
+  }
+  return mentions
+}
+
+const handleCommentInput = () => {
+  mentionedUsers.value = extractMentions(commentContent.value)
+}
+
+const handleReplyInput = () => {
+  // 回复输入框的@用户提示已在模板中使用extractMentions函数
+}
 
 const loadComments = async () => {
   loading.value = true
@@ -289,6 +325,13 @@ const formatTime = (time) => {
   if (hours < 24) return `${hours}小时前`
   if (days < 7) return `${days}天前`
   return date.toLocaleDateString('zh-CN')
+}
+
+// 格式化评论内容，高亮@用户
+const formatCommentContent = (content) => {
+  if (!content) return ''
+  // 将@用户名转换为高亮显示
+  return content.replace(/@([\w\u4e00-\u9fa5]+)/g, '<span style="color: #409EFF; font-weight: 500;">@$1</span>')
 }
 
 const emit = defineEmits(['comment-added', 'comment-deleted'])

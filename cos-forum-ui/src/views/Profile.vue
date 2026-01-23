@@ -55,6 +55,40 @@
               value-format="YYYY-MM-DD"
             />
           </el-form-item>
+          <el-form-item label="兴趣标签">
+            <el-select
+              v-model="form.tags"
+              multiple
+              filterable
+              allow-create
+              placeholder="选择或输入兴趣标签"
+              style="width: 100%"
+              :max-collapse-tags="3"
+            >
+              <el-option v-for="tag in availableTags" :key="tag" :label="tag" :value="tag" />
+            </el-select>
+            <div style="margin-top: 8px; color: #909399; font-size: 12px;">
+              选择或输入你的兴趣标签，帮助其他用户了解你
+            </div>
+          </el-form-item>
+          <el-divider content-position="left">个人主页定制</el-divider>
+          <el-form-item label="主题颜色">
+            <el-color-picker v-model="homepageConfig.themeColor" />
+            <span style="margin-left: 10px;">选择个人主页的主题颜色</span>
+          </el-form-item>
+          <el-form-item label="布局风格">
+            <el-radio-group v-model="homepageConfig.layout">
+              <el-radio value="default">默认</el-radio>
+              <el-radio value="compact">紧凑</el-radio>
+              <el-radio value="spacious">宽松</el-radio>
+            </el-radio-group>
+          </el-form-item>
+          <el-form-item label="显示设置">
+            <el-checkbox v-model="homepageConfig.showStats">显示统计数据</el-checkbox>
+            <el-checkbox v-model="homepageConfig.showTags" style="margin-left: 20px;">显示兴趣标签</el-checkbox>
+            <el-checkbox v-model="homepageConfig.showRecentPosts" style="margin-left: 20px;">显示最近作品</el-checkbox>
+            <el-checkbox v-model="homepageConfig.showFavorites" style="margin-left: 20px;">显示收藏作品</el-checkbox>
+          </el-form-item>
           <el-form-item>
             <el-button type="primary" @click="handleSubmit" :loading="loading">保存</el-button>
           </el-form-item>
@@ -70,6 +104,7 @@ import { useUserStore } from '@/stores/user'
 import { ElMessage } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import Header from '@/components/Header.vue'
+import { tagApi } from '@/api/tag'
 
 const userStore = useUserStore()
 const formRef = ref()
@@ -89,7 +124,21 @@ const form = reactive({
   intro: '',
   gender: 0,
   birthday: null,
-  avatar: ''
+  avatar: '',
+  tags: []
+})
+
+// 可用的兴趣标签选项（从热门标签获取）
+const availableTags = ref([])
+
+// 个人主页配置
+const homepageConfig = reactive({
+  themeColor: '#409EFF',
+  layout: 'default',
+  showStats: true,
+  showTags: true,
+  showRecentPosts: true,
+  showFavorites: true
 })
 
 const rules = {
@@ -107,11 +156,42 @@ const loadProfile = async () => {
       intro: profile.intro || '',
       gender: profile.gender !== undefined ? profile.gender : 0,
       birthday: profile.birthday ? (typeof profile.birthday === 'string' ? profile.birthday : profile.birthday) : null,
-      avatar: profile.avatar || ''
+      avatar: profile.avatar || '',
+      tags: profile.tags ? (typeof profile.tags === 'string' ? JSON.parse(profile.tags) : profile.tags) : []
     })
+    
+    // 加载个人主页配置
+    if (profile.homepageConfig) {
+      try {
+        const config = typeof profile.homepageConfig === 'string' 
+            ? JSON.parse(profile.homepageConfig) 
+            : profile.homepageConfig
+        Object.assign(homepageConfig, {
+          themeColor: config.themeColor || '#409EFF',
+          layout: config.layout || 'default',
+          showStats: config.showStats !== undefined ? config.showStats : true,
+          showTags: config.showTags !== undefined ? config.showTags : true,
+          showRecentPosts: config.showRecentPosts !== undefined ? config.showRecentPosts : true,
+          showFavorites: config.showFavorites !== undefined ? config.showFavorites : true
+        })
+      } catch (e) {
+        console.warn('解析个人主页配置失败:', e)
+      }
+    }
+    
     console.log('表单数据:', form)
   } catch (error) {
     console.error('加载个人信息失败:', error)
+  }
+}
+
+// 加载可用的兴趣标签
+const loadAvailableTags = async () => {
+  try {
+    const hotTags = await tagApi.getHotTags(null, 50)
+    availableTags.value = hotTags.map(t => t.name)
+  } catch (error) {
+    console.error('加载标签失败:', error)
   }
 }
 
@@ -149,7 +229,9 @@ const handleSubmit = async () => {
     // 确保日期格式正确
     const submitData = {
       ...form,
-      birthday: form.birthday ? (typeof form.birthday === 'string' ? form.birthday : form.birthday) : null
+      birthday: form.birthday ? (typeof form.birthday === 'string' ? form.birthday : form.birthday) : null,
+      tags: Array.isArray(form.tags) ? JSON.stringify(form.tags) : form.tags,
+      homepageConfig: JSON.stringify(homepageConfig)
     }
     console.log('提交的数据:', submitData)
     await userStore.updateProfile(submitData)
@@ -166,6 +248,7 @@ const handleSubmit = async () => {
 
 onMounted(() => {
   loadProfile()
+  loadAvailableTags()
 })
 </script>
 

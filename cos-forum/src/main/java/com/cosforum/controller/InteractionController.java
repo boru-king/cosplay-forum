@@ -42,10 +42,16 @@ public class InteractionController {
     @DeleteMapping("/posts/{postId}/favorite")
     public ApiResponse<Void> removeFavorite(
             @PathVariable Long postId,
-            @RequestParam Long folderId,
+            @RequestParam(required = false) Long folderId,
             Authentication authentication) {
         User user = getUserFromAuth(authentication);
-        interactionService.removeFavorite(postId, user.getId(), folderId);
+        if (folderId != null) {
+            // 如果指定了收藏夹，只删除该收藏夹中的收藏
+            interactionService.removeFavorite(postId, user.getId(), folderId);
+        } else {
+            // 如果没有指定收藏夹，删除该用户对该作品的所有收藏
+            interactionService.removeAllFavorites(postId, user.getId());
+        }
         return ApiResponse.success(null);
     }
 

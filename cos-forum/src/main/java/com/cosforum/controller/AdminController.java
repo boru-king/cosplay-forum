@@ -2,7 +2,10 @@ package com.cosforum.controller;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import jakarta.validation.Valid;
 import com.cosforum.common.ApiResponse;
+import com.cosforum.dto.AppealHandleRequest;
+import com.cosforum.dto.AppealResponse;
 import com.cosforum.dto.PostAuditRequest;
 import com.cosforum.dto.PostQueryRequest;
 import com.cosforum.dto.PostResponse;
@@ -117,12 +120,101 @@ public class AdminController {
     }
 
     /**
+     * 警告用户
+     */
+    @PostMapping("/users/{userId}/warn")
+    public ApiResponse<Void> warnUser(
+            @PathVariable Long userId,
+            @RequestParam(required = false) String reason,
+            Authentication authentication) {
+        User admin = getUserFromAuth(authentication);
+        adminService.warnUser(userId, reason, admin.getId());
+        
+        // 记录操作日志已在service中完成
+        return ApiResponse.success(null);
+    }
+
+    /**
+     * 禁言用户
+     */
+    @PostMapping("/users/{userId}/mute")
+    public ApiResponse<Void> muteUser(
+            @PathVariable Long userId,
+            @RequestParam(required = false) String reason,
+            @RequestParam(required = false) Integer days, // 禁言天数，null表示永久
+            Authentication authentication) {
+        User admin = getUserFromAuth(authentication);
+        
+        java.time.LocalDateTime endAt = null;
+        if (days != null && days > 0) {
+            endAt = java.time.LocalDateTime.now().plusDays(days);
+        }
+        
+        adminService.muteUser(userId, reason, endAt, admin.getId());
+        
+        // 记录操作日志已在service中完成
+        return ApiResponse.success(null);
+    }
+
+    /**
+     * 解禁言用户
+     */
+    @PostMapping("/users/{userId}/unmute")
+    public ApiResponse<Void> unmuteUser(
+            @PathVariable Long userId,
+            Authentication authentication) {
+        User admin = getUserFromAuth(authentication);
+        adminService.unmuteUser(userId);
+        
+        // 记录操作日志已在service中完成
+        return ApiResponse.success(null);
+    }
+
+    /**
      * 获取统计数据
      */
     @GetMapping("/statistics")
     public ApiResponse<StatisticsResponse> getStatistics() {
         StatisticsResponse statistics = adminService.getStatistics();
         return ApiResponse.success(statistics);
+    }
+
+    /**
+     * 获取待处理申诉列表
+     */
+    @GetMapping("/appeals/pending")
+    public ApiResponse<IPage<AppealResponse>> getPendingAppeals(
+            @RequestParam(defaultValue = "1") Integer page,
+            @RequestParam(defaultValue = "10") Integer pageSize) {
+        IPage<AppealResponse> appeals = adminService.getPendingAppeals(page, pageSize);
+        return ApiResponse.success(appeals);
+    }
+
+    /**
+     * 获取所有申诉列表
+     */
+    @GetMapping("/appeals")
+    public ApiResponse<IPage<AppealResponse>> getAllAppeals(
+            @RequestParam(defaultValue = "1") Integer page,
+            @RequestParam(defaultValue = "10") Integer pageSize,
+            @RequestParam(required = false) Integer status) {
+        IPage<AppealResponse> appeals = adminService.getAllAppeals(page, pageSize, status);
+        return ApiResponse.success(appeals);
+    }
+
+    /**
+     * 处理申诉
+     */
+    @PostMapping("/appeals/{appealId}/handle")
+    public ApiResponse<Void> handleAppeal(
+            @PathVariable Long appealId,
+            @Valid @RequestBody AppealHandleRequest request,
+            Authentication authentication) {
+        User admin = getUserFromAuth(authentication);
+        adminService.handleAppeal(appealId, request, admin.getId());
+        
+        // 记录操作日志已在service中完成
+        return ApiResponse.success(null);
     }
 
     private User getUserFromAuth(Authentication authentication) {

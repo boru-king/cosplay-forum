@@ -3,6 +3,8 @@ package com.cosforum.dto;
 import lombok.Builder;
 import lombok.Data;
 
+import java.util.List;
+
 @Data
 @Builder
 public class StatisticsResponse {
@@ -22,4 +24,7 @@ public class StatisticsResponse {
     private Long totalFavorites;
     private Long totalComments;
     private Long totalViews;
+    
+    // 热门标签统计
+    private List<TagStatistic> hotTags; // 热门标签列表
 }

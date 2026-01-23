@@ -50,6 +50,24 @@ const routes = [
     meta: { title: '个人设置', requiresAuth: true }
   },
   {
+    path: '/favorites',
+    name: 'Favorites',
+    component: () => import('@/views/Favorites.vue'),
+    meta: { title: '我的收藏', requiresAuth: true }
+  },
+  {
+    path: '/favorites/folder/:folderId',
+    name: 'FolderDetail',
+    component: () => import('@/views/FolderDetail.vue'),
+    meta: { title: '收藏夹详情', requiresAuth: true }
+  },
+  {
+    path: '/topics',
+    name: 'Topics',
+    component: () => import('@/views/Topics.vue'),
+    meta: { title: '话题讨论区' }
+  },
+  {
     path: '/admin',
     name: 'AdminDashboard',
     component: () => import('@/views/AdminDashboard.vue'),

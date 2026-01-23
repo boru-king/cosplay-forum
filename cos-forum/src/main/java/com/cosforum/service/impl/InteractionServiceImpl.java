@@ -11,6 +11,8 @@ import com.cosforum.service.InteractionService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+
 @Service
 public class InteractionServiceImpl implements InteractionService {
 
@@ -94,6 +96,34 @@ public class InteractionServiceImpl implements InteractionService {
         Post post = postMapper.selectById(postId);
         if (post != null) {
             post.setFavCount(Math.max(0, post.getFavCount() - 1));
+            postMapper.updateById(post);
+        }
+    }
+
+    @Override
+    @Transactional
+    public void removeAllFavorites(Long postId, Long userId) {
+        // 查询该用户对该作品的所有收藏记录
+        List<FavoriteItem> favoriteItems = favoriteItemMapper.selectList(
+                new LambdaQueryWrapper<FavoriteItem>()
+                        .eq(FavoriteItem::getPostId, postId)
+                        .eq(FavoriteItem::getUserId, userId));
+        
+        if (favoriteItems.isEmpty()) {
+            return; // 没有收藏记录，直接返回
+        }
+        
+        // 删除所有收藏记录
+        int deletedCount = favoriteItems.size();
+        favoriteItemMapper.delete(
+                new LambdaQueryWrapper<FavoriteItem>()
+                        .eq(FavoriteItem::getPostId, postId)
+                        .eq(FavoriteItem::getUserId, userId));
+
+        // 更新作品收藏数
+        Post post = postMapper.selectById(postId);
+        if (post != null) {
+            post.setFavCount(Math.max(0, post.getFavCount() - deletedCount));
             postMapper.updateById(post);
         }
     }

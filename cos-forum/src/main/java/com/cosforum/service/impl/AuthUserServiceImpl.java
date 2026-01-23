@@ -15,6 +15,7 @@ import com.cosforum.mapper.FavoriteItemMapper;
 import com.cosforum.mapper.UserMapper;
 import com.cosforum.security.JwtUtil;
 import com.cosforum.service.AuthUserService;
+import com.cosforum.service.FavoriteFolderService;
 import com.cosforum.service.RoleService;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -37,6 +38,7 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
     private final PostMapper postMapper;
     private final PostLikeMapper postLikeMapper;
     private final FavoriteItemMapper favoriteItemMapper;
+    private final FavoriteFolderService favoriteFolderService;
 
     public AuthUserServiceImpl(
             PasswordEncoder passwordEncoder,
@@ -44,13 +46,15 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
             RoleService roleService,
             PostMapper postMapper,
             PostLikeMapper postLikeMapper,
-            FavoriteItemMapper favoriteItemMapper) {
+            FavoriteItemMapper favoriteItemMapper,
+            FavoriteFolderService favoriteFolderService) {
         this.passwordEncoder = passwordEncoder;
         this.jwtUtil = jwtUtil;
         this.roleService = roleService;
         this.postMapper = postMapper;
         this.postLikeMapper = postLikeMapper;
         this.favoriteItemMapper = favoriteItemMapper;
+        this.favoriteFolderService = favoriteFolderService;
     }
 
     @Override
@@ -70,6 +74,15 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
         user.setNickname(StringUtils.hasText(request.getNickname()) ? request.getNickname() : request.getUsername());
         user.setStatus(0);
         this.save(user);
+        
+        // 为新用户创建默认收藏夹
+        try {
+            favoriteFolderService.getDefaultFolder(user.getId());
+        } catch (Exception e) {
+            // 如果创建失败，记录日志但不影响注册流程
+            System.err.println("创建默认收藏夹失败: " + e.getMessage());
+        }
+        
         return user.getId();
     }
 
@@ -91,12 +104,47 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
         return jwtUtil.generateToken(user.getUsername(), Map.of("uid", user.getId()));
     }
 
+    /**
+     * 从intro中提取homepageConfig
+     */
+    private String extractHomepageConfig(String intro) {
+        if (intro == null || !intro.contains("<!--HOMEPAGE_CONFIG:")) {
+            return null;
+        }
+        int start = intro.indexOf("<!--HOMEPAGE_CONFIG:") + "<!--HOMEPAGE_CONFIG:".length();
+        int end = intro.indexOf("-->", start);
+        if (end > start) {
+            return intro.substring(start, end);
+        }
+        return null;
+    }
+
+    /**
+     * 从intro中移除homepageConfig标记，返回纯文本
+     */
+    private String cleanIntro(String intro) {
+        if (intro == null) {
+            return null;
+        }
+        if (intro.contains("<!--HOMEPAGE_CONFIG:")) {
+            return intro.substring(0, intro.indexOf("<!--HOMEPAGE_CONFIG:"));
+        }
+        return intro;
+    }
+
     @Override
     public UserProfileResponse getProfile(String username) {
         User user = this.getOne(new LambdaQueryWrapper<User>().eq(User::getUsername, username));
         if (user == null) {
             throw new BusinessException(ErrorCode.ACCOUNT_NOT_FOUND);
         }
+        
+        String homepageConfig = extractHomepageConfig(user.getIntro());
+        String cleanIntro = cleanIntro(user.getIntro());
+        
+        // 加载用户角色
+        List<String> roles = roleService.getUserRoleCodes(user.getId());
+        
         return UserProfileResponse.builder()
                 .id(user.getId())
                 .username(user.getUsername())
@@ -104,10 +152,13 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
                 .phone(user.getPhone())
                 .nickname(user.getNickname())
                 .avatar(user.getAvatar())
-                .intro(user.getIntro())
+                .intro(cleanIntro)
                 .gender(user.getGender())
                 .birthday(user.getBirthday())
                 .status(user.getStatus())
+                .tags(user.getTags())
+                .homepageConfig(homepageConfig)
+                .roles(roles)
                 .build();
     }
 
@@ -120,6 +171,13 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
         if (user == null) {
             throw new BusinessException(ErrorCode.ACCOUNT_NOT_FOUND);
         }
+        
+        String homepageConfig = extractHomepageConfig(user.getIntro());
+        String cleanIntro = cleanIntro(user.getIntro());
+        
+        // 加载用户角色
+        List<String> roles = roleService.getUserRoleCodes(user.getId());
+        
         return UserProfileResponse.builder()
                 .id(user.getId())
                 .username(user.getUsername())
@@ -127,10 +185,13 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
                 .phone(user.getPhone())
                 .nickname(user.getNickname())
                 .avatar(user.getAvatar())
-                .intro(user.getIntro())
+                .intro(cleanIntro)
                 .gender(user.getGender())
                 .birthday(user.getBirthday())
                 .status(user.getStatus())
+                .tags(user.getTags())
+                .homepageConfig(homepageConfig)
+                .roles(roles)
                 .build();
     }
 
@@ -173,6 +234,16 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
         if (StringUtils.hasText(request.getTags())) {
             user.setTags(request.getTags());
         }
+        // homepageConfig暂时存储在intro字段中（用特殊标记分隔），后续可以扩展User实体添加homepageConfig字段
+        if (StringUtils.hasText(request.getHomepageConfig())) {
+            // 如果intro中已有配置，先移除
+            String intro = user.getIntro();
+            if (intro != null && intro.contains("<!--HOMEPAGE_CONFIG:")) {
+                intro = intro.substring(0, intro.indexOf("<!--HOMEPAGE_CONFIG:"));
+            }
+            // 将配置追加到intro末尾（用特殊标记）
+            user.setIntro(intro + "<!--HOMEPAGE_CONFIG:" + request.getHomepageConfig() + "-->");
+        }
         
         this.updateById(user);
         return getProfile(username);
@@ -210,20 +281,26 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
         // 粉丝数（暂时设为0，因为数据库中没有关注表）
         long followerCount = 0L;
         
+        // 提取个人主页配置
+        String homepageConfig = extractHomepageConfig(user.getIntro());
+        String cleanIntro = cleanIntro(user.getIntro());
+        
         return UserHomePageResponse.builder()
                 .id(user.getId())
                 .username(user.getUsername())
                 .nickname(user.getNickname())
                 .avatar(user.getAvatar())
-                .intro(user.getIntro())
+                .intro(cleanIntro)
                 .gender(user.getGender())
                 .birthday(user.getBirthday())
+                .email(user.getEmail()) // 添加邮箱字段
                 .tags(user.getTags())
                 .createdAt(user.getCreatedAt())
                 .postCount(postCount)
                 .likeCount(likeCount)
                 .favoriteCount(favoriteCount)
                 .followerCount(followerCount)
+                .homepageConfig(homepageConfig)
                 .build();
     }
 

@@ -31,6 +31,7 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
 
     private final UserMapper userMapper;
     private final TagService tagService;
+    private final TagMapper tagMapper;
     private final PostTagMapper postTagMapper;
     private final PostLikeMapper postLikeMapper;
     private final FavoriteItemMapper favoriteItemMapper;
@@ -42,11 +43,12 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
     private String uploadPath;
 
     public PostServiceImpl(UserMapper userMapper, TagService tagService,
-                          PostTagMapper postTagMapper, PostLikeMapper postLikeMapper,
+                          TagMapper tagMapper, PostTagMapper postTagMapper, PostLikeMapper postLikeMapper,
                           FavoriteItemMapper favoriteItemMapper, ObjectMapper objectMapper,
                           SensitiveWordFilter sensitiveWordFilter, ImageWatermarkUtil imageWatermarkUtil) {
         this.userMapper = userMapper;
         this.tagService = tagService;
+        this.tagMapper = tagMapper;
         this.postTagMapper = postTagMapper;
         this.postLikeMapper = postLikeMapper;
         this.favoriteItemMapper = favoriteItemMapper;
@@ -217,6 +219,54 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
         // 作者筛选
         if (request.getAuthorId() != null) {
             wrapper.eq(Post::getAuthorId, request.getAuthorId());
+        }
+
+        // 标签筛选（通过post_tag表关联）
+        if ((request.getRoleTags() != null && !request.getRoleTags().isEmpty()) ||
+            (request.getSeriesTags() != null && !request.getSeriesTags().isEmpty()) ||
+            (request.getStyleTags() != null && !request.getStyleTags().isEmpty())) {
+            
+            // 获取所有匹配的标签ID
+            Set<Long> tagIds = new HashSet<>();
+            
+            if (request.getRoleTags() != null && !request.getRoleTags().isEmpty()) {
+                List<Tag> roleTags = tagMapper.selectList(new LambdaQueryWrapper<Tag>()
+                        .in(Tag::getName, request.getRoleTags())
+                        .eq(Tag::getType, "role"));
+                tagIds.addAll(roleTags.stream().map(Tag::getId).collect(Collectors.toList()));
+            }
+            
+            if (request.getSeriesTags() != null && !request.getSeriesTags().isEmpty()) {
+                List<Tag> seriesTags = tagMapper.selectList(new LambdaQueryWrapper<Tag>()
+                        .in(Tag::getName, request.getSeriesTags())
+                        .eq(Tag::getType, "series"));
+                tagIds.addAll(seriesTags.stream().map(Tag::getId).collect(Collectors.toList()));
+            }
+            
+            if (request.getStyleTags() != null && !request.getStyleTags().isEmpty()) {
+                List<Tag> styleTags = tagMapper.selectList(new LambdaQueryWrapper<Tag>()
+                        .in(Tag::getName, request.getStyleTags())
+                        .eq(Tag::getType, "style"));
+                tagIds.addAll(styleTags.stream().map(Tag::getId).collect(Collectors.toList()));
+            }
+            
+            // 如果有匹配的标签，通过post_tag表筛选作品
+            if (!tagIds.isEmpty()) {
+                List<Long> postIds = postTagMapper.selectList(
+                        new LambdaQueryWrapper<PostTag>()
+                                .in(PostTag::getTagId, tagIds))
+                        .stream()
+                        .map(PostTag::getPostId)
+                        .distinct()
+                        .collect(Collectors.toList());
+                
+                if (postIds.isEmpty()) {
+                    // 如果没有匹配的作品，返回空结果
+                    wrapper.eq(Post::getId, -1); // 不可能匹配的条件
+                } else {
+                    wrapper.in(Post::getId, postIds);
+                }
+            }
         }
 
         // 排序
@@ -458,5 +508,80 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
         }
 
         return builder.build();
+    }
+
+    @Override
+    public IPage<PostResponse> getUserFavorites(Long userId, Integer page, Integer pageSize) {
+        Page<Post> postPage = new Page<>(page, pageSize);
+        
+        // 先查询用户收藏的所有作品ID
+        List<FavoriteItem> favoriteItems = favoriteItemMapper.selectList(
+                new LambdaQueryWrapper<FavoriteItem>()
+                        .eq(FavoriteItem::getUserId, userId)
+                        .orderByDesc(FavoriteItem::getCreatedAt));
+        
+        if (favoriteItems.isEmpty()) {
+            return new Page<>(page, pageSize);
+        }
+        
+        List<Long> postIds = favoriteItems.stream()
+                .map(FavoriteItem::getPostId)
+                .collect(Collectors.toList());
+        
+        // 查询这些作品
+        LambdaQueryWrapper<Post> wrapper = new LambdaQueryWrapper<Post>()
+                .in(Post::getId, postIds)
+                .eq(Post::getStatus, 0) // 只查询正常状态的作品
+                .eq(Post::getAuditStatus, 1) // 只查询已通过审核的作品
+                .orderByDesc(Post::getCreatedAt);
+        
+        IPage<Post> pageResult = this.page(postPage, wrapper);
+        
+        // 转换为PostResponse
+        List<PostResponse> responses = pageResult.getRecords().stream()
+                .map(post -> buildPostResponse(post, userId))
+                .collect(Collectors.toList());
+        
+        Page<PostResponse> responsePage = new Page<>(pageResult.getCurrent(), pageResult.getSize(), pageResult.getTotal());
+        responsePage.setRecords(responses);
+        return responsePage;
+    }
+
+    @Override
+    public IPage<PostResponse> getFavoritesByFolder(Long userId, Long folderId, Integer page, Integer pageSize) {
+        Page<Post> postPage = new Page<>(page, pageSize);
+        
+        // 先查询该收藏夹中的所有作品ID
+        List<FavoriteItem> favoriteItems = favoriteItemMapper.selectList(
+                new LambdaQueryWrapper<FavoriteItem>()
+                        .eq(FavoriteItem::getUserId, userId)
+                        .eq(FavoriteItem::getFolderId, folderId)
+                        .orderByDesc(FavoriteItem::getCreatedAt));
+        
+        if (favoriteItems.isEmpty()) {
+            return new Page<>(page, pageSize);
+        }
+        
+        List<Long> postIds = favoriteItems.stream()
+                .map(FavoriteItem::getPostId)
+                .collect(Collectors.toList());
+        
+        // 查询这些作品
+        LambdaQueryWrapper<Post> wrapper = new LambdaQueryWrapper<Post>()
+                .in(Post::getId, postIds)
+                .eq(Post::getStatus, 0) // 只查询正常状态的作品
+                .eq(Post::getAuditStatus, 1) // 只查询已通过审核的作品
+                .orderByDesc(Post::getCreatedAt);
+        
+        IPage<Post> pageResult = this.page(postPage, wrapper);
+        
+        // 转换为PostResponse
+        List<PostResponse> responses = pageResult.getRecords().stream()
+                .map(post -> buildPostResponse(post, userId))
+                .collect(Collectors.toList());
+        
+        Page<PostResponse> responsePage = new Page<>(pageResult.getCurrent(), pageResult.getSize(), pageResult.getTotal());
+        responsePage.setRecords(responses);
+        return responsePage;
     }
 }

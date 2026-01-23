@@ -31,5 +31,39 @@ export const adminApi = {
   // 解封用户
   unbanUser(userId) {
     return request.post(`/admin/users/${userId}/unban`)
+  },
+
+  // 警告用户
+  warnUser(userId, reason) {
+    return request.post(`/admin/users/${userId}/warn`, null, {
+      params: { reason }
+    })
+  },
+
+  // 禁言用户
+  muteUser(userId, reason, days) {
+    return request.post(`/admin/users/${userId}/mute`, null, {
+      params: { reason, days }
+    })
+  },
+
+  // 解禁言用户
+  unmuteUser(userId) {
+    return request.post(`/admin/users/${userId}/unmute`)
+  },
+
+  // 获取待处理申诉列表
+  getPendingAppeals(params) {
+    return request.get('/admin/appeals/pending', { params })
+  },
+
+  // 获取所有申诉列表
+  getAllAppeals(params) {
+    return request.get('/admin/appeals', { params })
+  },
+
+  // 处理申诉
+  handleAppeal(appealId, data) {
+    return request.post(`/admin/appeals/${appealId}/handle`, data)
   }
 }

@@ -6,9 +6,14 @@
         <div class="post-header">
           <h1>{{ post.title }}</h1>
           <div class="post-meta">
-            <el-avatar :src="post.authorAvatar" :size="40" />
+            <el-avatar 
+              :src="post.authorAvatar" 
+              :size="40" 
+              class="author-avatar"
+              @click="goToUserProfile"
+            />
             <div class="author-info">
-              <div class="author-name">{{ post.authorNickname || post.authorName }}</div>
+              <div class="author-name" @click="goToUserProfile">{{ post.authorNickname || post.authorName }}</div>
               <div class="post-time">{{ formatTime(post.createdAt) }}</div>
             </div>
             <div class="post-actions">
@@ -64,20 +69,86 @@
         />
       </el-card>
     </div>
+    
+    <!-- 收藏夹选择对话框 -->
+    <el-dialog
+      v-model="favoriteDialogVisible"
+      title="选择收藏夹"
+      width="400px"
+      @opened="handleDialogOpened"
+    >
+      <div v-if="favoriteFolders.length === 0" style="text-align: center; padding: 20px; color: #909399;">
+        暂无收藏夹，正在创建默认收藏夹...
+      </div>
+      <el-radio-group v-model="selectedFolderId" style="width: 100%" v-else>
+        <div v-for="folder in favoriteFolders" :key="folder.id" style="margin-bottom: 12px;">
+          <el-radio :label="folder.id">
+            {{ folder.name }}
+            <el-tag v-if="folder.isDefault" size="small" type="info" style="margin-left: 8px;">默认</el-tag>
+            <span v-if="folder.itemCount !== undefined" style="margin-left: 8px; color: #909399; font-size: 12px;">
+              ({{ folder.itemCount }})
+            </span>
+          </el-radio>
+          <div v-if="folder.description" style="margin-left: 24px; color: #909399; font-size: 12px;">
+            {{ folder.description }}
+          </div>
+        </div>
+      </el-radio-group>
+      
+      <!-- 创建新收藏夹 -->
+      <el-divider>
+        <el-button text type="primary" @click="showCreateFolder = true" style="font-size: 12px;">
+          <el-icon><Plus /></el-icon> 创建新收藏夹
+        </el-button>
+      </el-divider>
+      
+      <el-form
+        v-if="showCreateFolder"
+        :model="newFolderForm"
+        :rules="folderRules"
+        ref="folderFormRef"
+        label-width="80px"
+        size="small"
+      >
+        <el-form-item label="名称" prop="name">
+          <el-input v-model="newFolderForm.name" placeholder="请输入收藏夹名称" maxlength="100" />
+        </el-form-item>
+        <el-form-item label="描述" prop="description">
+          <el-input
+            v-model="newFolderForm.description"
+            type="textarea"
+            :rows="2"
+            placeholder="请输入收藏夹描述（可选）"
+            maxlength="200"
+          />
+        </el-form-item>
+        <el-form-item>
+          <el-button @click="cancelCreateFolder">取消</el-button>
+          <el-button type="primary" @click="createFolder">创建</el-button>
+        </el-form-item>
+      </el-form>
+      
+      <template #footer>
+        <el-button @click="favoriteDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="confirmFavorite" :disabled="!selectedFolderId">确定</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { ref, reactive, computed, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { postApi } from '@/api/post'
 import { ElMessage } from 'element-plus'
-import { View, Goods, Star, ChatDotRound } from '@element-plus/icons-vue'
+import { View, Goods, Star, ChatDotRound, Plus } from '@element-plus/icons-vue'
 import Header from '@/components/Header.vue'
 import CommentList from '@/components/CommentList.vue'
+import request from '@/utils/request'
 
 const route = useRoute()
+const router = useRouter()
 const userStore = useUserStore()
 const post = ref(null)
 
@@ -114,13 +185,148 @@ const handleLike = async () => {
   }
 }
 
+const favoriteDialogVisible = ref(false)
+const favoriteFolders = ref([])
+const selectedFolderId = ref(null)
+const showCreateFolder = ref(false)
+const folderFormRef = ref(null)
+
+const newFolderForm = reactive({
+  name: '',
+  description: ''
+})
+
+const folderRules = {
+  name: [
+    { required: true, message: '请输入收藏夹名称', trigger: 'blur' },
+    { max: 100, message: '名称长度不能超过100个字符', trigger: 'blur' }
+  ],
+  description: [
+    { max: 200, message: '描述长度不能超过200个字符', trigger: 'blur' }
+  ]
+}
+
+const loadFavoriteFolders = async () => {
+  try {
+    const folders = await request.get('/favorites/folders')
+    favoriteFolders.value = folders || []
+    
+    // 如果列表为空，尝试获取默认收藏夹
+    if (favoriteFolders.value.length === 0) {
+      try {
+        const defaultFolder = await request.get('/favorites/folders/default')
+        if (defaultFolder) {
+          favoriteFolders.value = [defaultFolder]
+          selectedFolderId.value = defaultFolder.id
+        }
+      } catch (error) {
+        console.error('获取默认收藏夹失败:', error)
+      }
+    } else {
+      // 如果有收藏夹，选择默认收藏夹或第一个
+      const defaultFolder = folders?.find(f => f.isDefault) || folders?.[0]
+      if (defaultFolder) {
+        selectedFolderId.value = defaultFolder.id
+      }
+    }
+  } catch (error) {
+    console.error('加载收藏夹失败:', error)
+    // 如果加载失败，尝试获取默认收藏夹
+    try {
+      const defaultFolder = await request.get('/favorites/folders/default')
+      if (defaultFolder) {
+        favoriteFolders.value = [defaultFolder]
+        selectedFolderId.value = defaultFolder.id
+      }
+    } catch (e) {
+      console.error('获取默认收藏夹失败:', e)
+    }
+  }
+}
+
 const handleFavorite = async () => {
   if (!userStore.token) {
     ElMessage.warning('请先登录')
     return
   }
-  // TODO: 实现收藏功能，需要先选择收藏夹
-  ElMessage.info('收藏功能开发中')
+  
+  // 如果已收藏，取消收藏
+  if (post.value.isFavorited) {
+    try {
+      // 不传folderId，删除该作品在所有收藏夹中的收藏记录
+      await postApi.removeFavorite(post.value.id)
+      post.value.isFavorited = false
+      // 重新加载作品信息以获取准确的收藏数
+      await loadPost()
+      ElMessage.success('已取消收藏')
+    } catch (error) {
+      console.error('取消收藏失败:', error)
+      ElMessage.error('取消收藏失败')
+    }
+    return
+  }
+  
+  // 未收藏，打开选择收藏夹对话框
+  await loadFavoriteFolders()
+  favoriteDialogVisible.value = true
+}
+
+const handleDialogOpened = () => {
+  showCreateFolder.value = false
+  newFolderForm.name = ''
+  newFolderForm.description = ''
+}
+
+const createFolder = async () => {
+  if (!folderFormRef.value) return
+  
+  try {
+    await folderFormRef.value.validate()
+    const folderId = await request.post('/favorites/folders', {
+      name: newFolderForm.name,
+      description: newFolderForm.description || null
+    })
+    
+    // 重新加载收藏夹列表
+    await loadFavoriteFolders()
+    // 选择新创建的收藏夹
+    selectedFolderId.value = folderId
+    showCreateFolder.value = false
+    newFolderForm.name = ''
+    newFolderForm.description = ''
+    ElMessage.success('收藏夹创建成功')
+  } catch (error) {
+    if (error.message && !error.message.includes('验证')) {
+      ElMessage.error(error.message || '创建收藏夹失败')
+    }
+  }
+}
+
+const cancelCreateFolder = () => {
+  showCreateFolder.value = false
+  newFolderForm.name = ''
+  newFolderForm.description = ''
+  if (folderFormRef.value) {
+    folderFormRef.value.clearValidate()
+  }
+}
+
+const confirmFavorite = async () => {
+  if (!selectedFolderId.value) {
+    ElMessage.warning('请选择收藏夹')
+    return
+  }
+  
+  try {
+    await postApi.addFavorite(post.value.id, selectedFolderId.value)
+    post.value.isFavorited = true
+    post.value.favCount = (post.value.favCount || 0) + 1
+    favoriteDialogVisible.value = false
+    ElMessage.success('收藏成功')
+  } catch (error) {
+    console.error('收藏失败:', error)
+    ElMessage.error('收藏失败')
+  }
 }
 
 const formatTime = (time) => {
@@ -138,6 +344,12 @@ const handleCommentAdded = () => {
 const handleCommentDeleted = () => {
   if (post.value && post.value.commentCount > 0) {
     post.value.commentCount -= 1
+  }
+}
+
+const goToUserProfile = () => {
+  if (post.value?.authorId) {
+    router.push(`/user/${post.value.authorId}`)
   }
 }
 
@@ -174,9 +386,27 @@ onMounted(() => {
   flex: 1;
 }
 
+.author-avatar {
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.author-avatar:hover {
+  transform: scale(1.1);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
 .author-name {
   font-weight: 500;
   color: #333;
+  cursor: pointer;
+  transition: color 0.3s ease;
+  display: inline-block;
+}
+
+.author-name:hover {
+  color: #409EFF;
+  text-decoration: underline;
 }
 
 .post-time {

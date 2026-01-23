@@ -24,5 +24,9 @@ public interface PostService {
     void decrementCommentCount(Long postId);
 
     void calculateHotScore(Long postId);
+
+    IPage<PostResponse> getUserFavorites(Long userId, Integer page, Integer pageSize);
+
+    IPage<PostResponse> getFavoritesByFolder(Long userId, Long folderId, Integer page, Integer pageSize);
 }
 

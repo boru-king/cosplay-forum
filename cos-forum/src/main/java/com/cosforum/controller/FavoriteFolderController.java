@@ -57,6 +57,13 @@ public class FavoriteFolderController {
         return ApiResponse.success(folder);
     }
 
+    @GetMapping("/user/{userId}")
+    public ApiResponse<List<FavoriteFolderResponse>> getUserFoldersByUserId(
+            @PathVariable Long userId) {
+        List<FavoriteFolderResponse> folders = favoriteFolderService.getUserFolders(userId);
+        return ApiResponse.success(folders);
+    }
+
     private User getUserFromAuth(Authentication authentication) {
         String username = authentication.getName();
         return userMapper.selectOne(

@@ -94,6 +94,26 @@
         </div>
       </el-card>
 
+      <el-card style="margin-top: 20px" v-if="statistics.hotTags && statistics.hotTags.length > 0">
+        <template #header>
+          <h2>热门标签分析</h2>
+        </template>
+        <div class="hot-tags">
+          <el-table :data="statistics.hotTags" stripe>
+            <el-table-column prop="name" label="标签名称" width="200" />
+            <el-table-column prop="type" label="类型" width="120">
+              <template #default="{ row }">
+                <el-tag :type="getTagTypeColor(row.type)">
+                  {{ getTagTypeName(row.type) }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="hotScore" label="热度值" width="120" sortable />
+            <el-table-column prop="usageCount" label="使用次数" width="120" sortable />
+          </el-table>
+        </div>
+      </el-card>
+
       <el-card style="margin-top: 20px">
         <template #header>
           <div class="card-header">
@@ -156,6 +176,26 @@
         <el-button type="danger" @click="confirmReject">确定驳回</el-button>
       </template>
     </el-dialog>
+
+    <!-- 申诉驳回对话框 -->
+    <el-dialog v-model="appealRejectDialog.visible" title="驳回申诉" width="500px">
+      <el-form :model="appealRejectDialog">
+        <el-form-item label="驳回原因">
+          <el-input
+            v-model="appealRejectDialog.reason"
+            type="textarea"
+            :rows="4"
+            placeholder="请输入驳回原因"
+            maxlength="255"
+            show-word-limit
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="appealRejectDialog.visible = false">取消</el-button>
+        <el-button type="danger" @click="confirmRejectAppeal">确定驳回</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -180,7 +220,8 @@ const statistics = ref({
   totalLikes: 0,
   totalFavorites: 0,
   totalComments: 0,
-  totalViews: 0
+  totalViews: 0,
+  hotTags: []
 })
 
 const pendingPosts = ref([])
@@ -197,6 +238,20 @@ const rejectDialog = ref({
     postId: null,
     reason: ''
   }
+})
+
+const appeals = ref([])
+const appealLoading = ref(false)
+const appealFilter = ref(null)
+const appealPagination = ref({
+  page: 1,
+  pageSize: 10,
+  total: 0
+})
+const appealRejectDialog = ref({
+  visible: false,
+  appealId: null,
+  reason: ''
 })
 
 const loadStatistics = async () => {
@@ -302,15 +357,147 @@ const handlePageChange = () => {
   loadPendingPosts()
 }
 
+const loadAppeals = async () => {
+  appealLoading.value = true
+  try {
+    const params = {
+      page: appealPagination.value.page,
+      pageSize: appealPagination.value.pageSize
+    }
+    if (appealFilter.value !== null) {
+      params.status = appealFilter.value
+    }
+    
+    const result = await adminApi.getAllAppeals(params)
+    appeals.value = result.records || []
+    appealPagination.value.total = result.total || 0
+  } catch (error) {
+    console.error('加载申诉列表失败:', error)
+    ElMessage.error('加载申诉列表失败')
+  } finally {
+    appealLoading.value = false
+  }
+}
+
+const handleAppealFilterChange = () => {
+  appealPagination.value.page = 1
+  loadAppeals()
+}
+
+const handleAppealSizeChange = () => {
+  appealPagination.value.page = 1
+  loadAppeals()
+}
+
+const handleAppealPageChange = () => {
+  loadAppeals()
+}
+
+const handleApproveAppeal = async (appeal) => {
+  try {
+    await ElMessageBox.confirm('确定要通过该申诉吗？', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'success'
+    })
+    
+    await adminApi.handleAppeal(appeal.id, {
+      status: 1, // 通过
+      handleReason: '申诉通过'
+    })
+    ElMessage.success('申诉已通过')
+    loadAppeals()
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('处理申诉失败:', error)
+      ElMessage.error('处理申诉失败')
+    }
+  }
+}
+
+const handleRejectAppeal = (appeal) => {
+  appealRejectDialog.value.appealId = appeal.id
+  appealRejectDialog.value.reason = ''
+  appealRejectDialog.value.visible = true
+}
+
+const confirmRejectAppeal = async () => {
+  if (!appealRejectDialog.value.reason.trim()) {
+    ElMessage.warning('请输入驳回原因')
+    return
+  }
+
+  try {
+    await adminApi.handleAppeal(appealRejectDialog.value.appealId, {
+      status: 2, // 驳回
+      handleReason: appealRejectDialog.value.reason.trim()
+    })
+    ElMessage.success('申诉已驳回')
+    appealRejectDialog.value.visible = false
+    loadAppeals()
+  } catch (error) {
+    console.error('处理申诉失败:', error)
+    ElMessage.error('处理申诉失败')
+  }
+}
+
+const getAppealTypeName = (type) => {
+  const typeMap = {
+    punish: '处罚申诉',
+    content: '内容申诉',
+    account: '账号申诉'
+  }
+  return typeMap[type] || type
+}
+
+const getAppealStatusName = (status) => {
+  const statusMap = {
+    0: '待处理',
+    1: '已通过',
+    2: '已驳回'
+  }
+  return statusMap[status] || '未知'
+}
+
+const getAppealStatusColor = (status) => {
+  const colorMap = {
+    0: 'warning',
+    1: 'success',
+    2: 'danger'
+  }
+  return colorMap[status] || ''
+}
+
 const formatTime = (time) => {
   if (!time) return ''
   const date = new Date(time)
   return date.toLocaleString('zh-CN')
 }
 
+const getTagTypeName = (type) => {
+  const typeMap = {
+    role: '角色',
+    series: '番剧',
+    style: '风格',
+    custom: '自定义'
+  }
+  return typeMap[type] || type
+}
+
+const getTagTypeColor = (type) => {
+  const colorMap = {
+    role: 'success',
+    series: 'warning',
+    style: 'info',
+    custom: ''
+  }
+  return colorMap[type] || ''
+}
+
 onMounted(() => {
   loadStatistics()
   loadPendingPosts()
+  loadAppeals()
 })
 </script>
 

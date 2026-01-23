@@ -6,4 +6,6 @@ public interface InteractionService {
     void addFavorite(Long postId, Long userId, Long folderId);
 
     void removeFavorite(Long postId, Long userId, Long folderId);
+
+    void removeAllFavorites(Long postId, Long userId);
 }

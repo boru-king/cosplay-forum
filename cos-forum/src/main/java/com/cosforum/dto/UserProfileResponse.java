@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDate;
+import java.util.List;
 
 @Data
 @Builder
@@ -22,5 +23,8 @@ public class UserProfileResponse {
     private Integer gender;
     private LocalDate birthday;
     private Integer status;
+    private String tags; // JSON格式的兴趣标签
+    private String homepageConfig; // JSON格式的个人主页配置
+    private List<String> roles; // 用户角色列表
 }
 
