@@ -11,9 +11,21 @@ export const adminApi = {
     return request.get('/admin/posts/pending', { params })
   },
 
+  // 获取已发布作品列表
+  getPublishedPosts(params) {
+    return request.get('/admin/posts/published', { params })
+  },
+
   // 审核作品
   auditPost(postId, data) {
     return request.post(`/admin/posts/${postId}/audit`, data)
+  },
+
+  // 下架违规作品
+  takeDownPost(postId, reason) {
+    return request.post(`/admin/posts/${postId}/take-down`, null, {
+      params: { reason }
+    })
   },
 
   // 删除违规作品
@@ -65,5 +77,15 @@ export const adminApi = {
   // 处理申诉
   handleAppeal(appealId, data) {
     return request.post(`/admin/appeals/${appealId}/handle`, data)
+  },
+
+  // 获取用户列表
+  getUserList(params) {
+    return request.get('/admin/users', { params })
+  },
+
+  // 获取操作日志列表
+  getOpLogs(params) {
+    return request.get('/admin/logs', { params })
   }
 }

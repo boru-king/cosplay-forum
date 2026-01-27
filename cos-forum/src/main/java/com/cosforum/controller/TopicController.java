@@ -1,8 +1,10 @@
 package com.cosforum.controller;
 
 import com.cosforum.common.ApiResponse;
+import com.cosforum.dto.TopicCreateRequest;
 import com.cosforum.dto.TopicResponse;
 import com.cosforum.service.TopicService;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -52,5 +54,14 @@ public class TopicController {
     public ApiResponse<List<Long>> getTopicPosts(@PathVariable Long topicId) {
         List<Long> postIds = topicService.getTopicPostIds(topicId);
         return ApiResponse.success(postIds);
+    }
+
+    /**
+     * 创建话题
+     */
+    @PostMapping
+    public ApiResponse<TopicResponse> createTopic(@Valid @RequestBody TopicCreateRequest request) {
+        TopicResponse topic = topicService.createTopic(request);
+        return ApiResponse.success(topic);
     }
 }

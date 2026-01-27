@@ -22,5 +22,6 @@ public class PostUpdateRequest {
 
     private Boolean watermarkFlag;
     private Integer status;
+    private String section; // 展区：技巧/妆造/展会/其他
 }
 

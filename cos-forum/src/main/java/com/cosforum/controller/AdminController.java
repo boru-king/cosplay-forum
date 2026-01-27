@@ -68,6 +68,31 @@ public class AdminController {
     }
 
     /**
+     * 获取已发布作品列表（用于违规下架）
+     */
+    @GetMapping("/posts/published")
+    public ApiResponse<IPage<PostResponse>> getPublishedPosts(
+            PostQueryRequest request) {
+        IPage<PostResponse> page = adminService.getPublishedPosts(request);
+        return ApiResponse.success(page);
+    }
+
+    /**
+     * 下架违规作品
+     */
+    @PostMapping("/posts/{postId}/take-down")
+    public ApiResponse<Void> takeDownPost(
+            @PathVariable Long postId,
+            @RequestParam(required = false) String reason,
+            Authentication authentication) {
+        User admin = getUserFromAuth(authentication);
+        adminService.takeDownPost(postId, reason);
+        
+        // 记录操作日志已在service中完成
+        return ApiResponse.success(null);
+    }
+
+    /**
      * 删除违规作品
      */
     @DeleteMapping("/posts/{postId}")
@@ -215,6 +240,31 @@ public class AdminController {
         
         // 记录操作日志已在service中完成
         return ApiResponse.success(null);
+    }
+
+    /**
+     * 获取用户列表
+     */
+    @GetMapping("/users")
+    public ApiResponse<IPage<com.cosforum.dto.UserResponse>> getUserList(
+            @RequestParam(defaultValue = "1") Integer page,
+            @RequestParam(defaultValue = "20") Integer pageSize,
+            @RequestParam(required = false) String keyword) {
+        IPage<com.cosforum.dto.UserResponse> users = adminService.getUserList(page, pageSize, keyword);
+        return ApiResponse.success(users);
+    }
+
+    /**
+     * 获取操作日志列表
+     */
+    @GetMapping("/logs")
+    public ApiResponse<IPage<com.cosforum.dto.OpLogResponse>> getOpLogs(
+            @RequestParam(defaultValue = "1") Integer page,
+            @RequestParam(defaultValue = "20") Integer pageSize,
+            @RequestParam(required = false) Long userId,
+            @RequestParam(required = false) String action) {
+        IPage<com.cosforum.dto.OpLogResponse> logs = adminService.getOpLogs(page, pageSize, userId, action);
+        return ApiResponse.success(logs);
     }
 
     private User getUserFromAuth(Authentication authentication) {

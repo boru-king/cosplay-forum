@@ -11,6 +11,7 @@ import com.cosforum.entity.*;
 import com.cosforum.mapper.*;
 import com.cosforum.service.PostService;
 import com.cosforum.service.TagService;
+import com.cosforum.service.TopicService;
 import com.cosforum.util.ImageWatermarkUtil;
 import com.cosforum.util.SensitiveWordFilter;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -35,6 +36,10 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
     private final PostTagMapper postTagMapper;
     private final PostLikeMapper postLikeMapper;
     private final FavoriteItemMapper favoriteItemMapper;
+    private final TopicService topicService;
+    private final TopicPostMapper topicPostMapper;
+    private final CommentMapper commentMapper;
+    private final PostMapper postMapper;
     private final ObjectMapper objectMapper;
     private final SensitiveWordFilter sensitiveWordFilter;
     private final ImageWatermarkUtil imageWatermarkUtil;
@@ -44,7 +49,9 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
 
     public PostServiceImpl(UserMapper userMapper, TagService tagService,
                           TagMapper tagMapper, PostTagMapper postTagMapper, PostLikeMapper postLikeMapper,
-                          FavoriteItemMapper favoriteItemMapper, ObjectMapper objectMapper,
+                          FavoriteItemMapper favoriteItemMapper, TopicService topicService,
+                          TopicPostMapper topicPostMapper, CommentMapper commentMapper,
+                          PostMapper postMapper, ObjectMapper objectMapper,
                           SensitiveWordFilter sensitiveWordFilter, ImageWatermarkUtil imageWatermarkUtil) {
         this.userMapper = userMapper;
         this.tagService = tagService;
@@ -52,6 +59,10 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
         this.postTagMapper = postTagMapper;
         this.postLikeMapper = postLikeMapper;
         this.favoriteItemMapper = favoriteItemMapper;
+        this.topicService = topicService;
+        this.topicPostMapper = topicPostMapper;
+        this.commentMapper = commentMapper;
+        this.postMapper = postMapper;
         this.objectMapper = objectMapper;
         this.sensitiveWordFilter = sensitiveWordFilter;
         this.imageWatermarkUtil = imageWatermarkUtil;
@@ -76,9 +87,10 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
         post.setTitle(filteredTitle);
         post.setCover(request.getCover());
         post.setContent(filteredContent);
+        post.setSection(request.getSection()); // 设置展区
         post.setWatermarkFlag(request.getWatermarkFlag() != null && request.getWatermarkFlag() ? 1 : 0);
         post.setStatus(request.getStatus() != null ? request.getStatus() : 0);
-        post.setAuditStatus(1); // 默认已通过审核（开发/演示阶段，实际应用应该为0待审核）
+        post.setAuditStatus(0); // 0待审核，需要管理员审核通过后才能发布
         post.setViewCount(0L);
         post.setLikeCount(0L);
         post.setFavCount(0L);
@@ -123,20 +135,34 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
 
+        // 敏感词过滤
         if (StringUtils.hasText(request.getTitle())) {
-            post.setTitle(request.getTitle());
+            String filteredTitle = sensitiveWordFilter.filterSensitiveWords(request.getTitle());
+            post.setTitle(filteredTitle);
+            if (sensitiveWordFilter.containsSensitiveWord(request.getTitle())) {
+                sensitiveWordFilter.findSensitiveWords(request.getTitle())
+                        .forEach(sensitiveWordFilter::recordHit);
+            }
         }
         if (request.getCover() != null) {
             post.setCover(request.getCover());
         }
         if (request.getContent() != null) {
-            post.setContent(request.getContent());
+            String filteredContent = sensitiveWordFilter.filterSensitiveWords(request.getContent());
+            post.setContent(filteredContent);
+            if (sensitiveWordFilter.containsSensitiveWord(request.getContent())) {
+                sensitiveWordFilter.findSensitiveWords(request.getContent())
+                        .forEach(sensitiveWordFilter::recordHit);
+            }
         }
         if (request.getWatermarkFlag() != null) {
             post.setWatermarkFlag(request.getWatermarkFlag() ? 1 : 0);
         }
         if (request.getStatus() != null) {
             post.setStatus(request.getStatus());
+        }
+        if (request.getSection() != null) {
+            post.setSection(request.getSection());
         }
         if (request.getImages() != null) {
             try {
@@ -162,6 +188,23 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
 
     @Override
     @Transactional
+    public void resubmitForAudit(Long postId, Long authorId) {
+        Post post = this.getById(postId);
+        if (post == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
+        if (!post.getAuthorId().equals(authorId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+        
+        // 重置审核状态为待审核
+        post.setAuditStatus(0);
+        post.setAuditReason(null); // 清空驳回原因
+        this.updateById(post);
+    }
+
+    @Override
+    @Transactional
     public void deletePost(Long postId, Long authorId) {
         Post post = this.getById(postId);
         if (post == null) {
@@ -170,7 +213,91 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
         if (!post.getAuthorId().equals(authorId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
-        this.removeById(postId);
+        
+        // 1. 删除关联的标签
+        postTagMapper.delete(new LambdaQueryWrapper<PostTag>().eq(PostTag::getPostId, postId));
+        
+        // 2. 删除关联的点赞
+        postLikeMapper.delete(new LambdaQueryWrapper<PostLike>().eq(PostLike::getPostId, postId));
+        
+        // 3. 删除关联的收藏
+        favoriteItemMapper.delete(new LambdaQueryWrapper<FavoriteItem>().eq(FavoriteItem::getPostId, postId));
+        
+        // 4. 删除关联的话题
+        topicPostMapper.delete(new LambdaQueryWrapper<TopicPost>().eq(TopicPost::getPostId, postId));
+        
+        // 5. 删除关联的评论（物理删除）
+        commentMapper.delete(new LambdaQueryWrapper<Comment>().eq(Comment::getPostId, postId));
+        
+        // 6. 删除上传的图片文件
+        deletePostImages(post);
+        
+        // 7. 物理删除作品记录（绕过逻辑删除）
+        postMapper.physicalDeleteById(postId);
+    }
+    
+    /**
+     * 删除作品关联的图片文件
+     */
+    private void deletePostImages(Post post) {
+        try {
+            Path uploadDir = Paths.get(uploadPath).toAbsolutePath().normalize();
+            
+            // 删除封面图
+            if (StringUtils.hasText(post.getCover())) {
+                deleteImageFile(post.getCover(), uploadDir);
+            }
+            
+            // 删除作品图片
+            if (StringUtils.hasText(post.getImages())) {
+                try {
+                    List<String> imageUrls = objectMapper.readValue(post.getImages(), new TypeReference<List<String>>() {});
+                    for (String imageUrl : imageUrls) {
+                        deleteImageFile(imageUrl, uploadDir);
+                    }
+                } catch (Exception e) {
+                    org.slf4j.LoggerFactory.getLogger(PostServiceImpl.class)
+                            .warn("解析作品图片列表失败: {}", post.getImages(), e);
+                }
+            }
+        } catch (Exception e) {
+            org.slf4j.LoggerFactory.getLogger(PostServiceImpl.class)
+                    .warn("删除作品图片文件时发生错误: postId={}", post.getId(), e);
+        }
+    }
+    
+    /**
+     * 删除单个图片文件
+     */
+    private void deleteImageFile(String imageUrl, Path uploadDir) {
+        try {
+            if (imageUrl == null || imageUrl.isEmpty()) {
+                return;
+            }
+            
+            // 从URL中提取文件名
+            // URL格式: http://localhost:8080/uploads/filename.jpg 或 /uploads/filename.jpg
+            String filename = imageUrl;
+            if (imageUrl.contains("/")) {
+                filename = imageUrl.substring(imageUrl.lastIndexOf("/") + 1);
+            }
+            
+            // 构建文件路径
+            Path filePath = uploadDir.resolve(filename);
+            
+            // 检查文件是否存在并删除
+            if (Files.exists(filePath)) {
+                Files.delete(filePath);
+                org.slf4j.LoggerFactory.getLogger(PostServiceImpl.class)
+                        .info("成功删除图片文件: {}", filePath);
+            } else {
+                org.slf4j.LoggerFactory.getLogger(PostServiceImpl.class)
+                        .warn("图片文件不存在，跳过删除: {}", filePath);
+            }
+        } catch (Exception e) {
+            org.slf4j.LoggerFactory.getLogger(PostServiceImpl.class)
+                    .warn("删除图片文件失败: {}", imageUrl, e);
+        }
     }
 
     @Override
@@ -221,6 +348,29 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
             wrapper.eq(Post::getAuthorId, request.getAuthorId());
         }
 
+        // 展区筛选
+        if (StringUtils.hasText(request.getSection())) {
+            wrapper.eq(Post::getSection, request.getSection());
+        }
+
+        // 话题筛选（通过topic_post表关联）
+        if (request.getTopicId() != null) {
+            List<TopicPost> topicPosts = topicPostMapper.selectList(
+                    new LambdaQueryWrapper<TopicPost>()
+                            .eq(TopicPost::getTopicId, request.getTopicId()));
+            
+            if (topicPosts.isEmpty()) {
+                // 如果话题下没有作品，返回空结果
+                wrapper.eq(Post::getId, -1); // 不可能匹配的条件
+            } else {
+                List<Long> postIds = topicPosts.stream()
+                        .map(TopicPost::getPostId)
+                        .distinct()
+                        .collect(Collectors.toList());
+                wrapper.in(Post::getId, postIds);
+            }
+        }
+
         // 标签筛选（通过post_tag表关联）
         if ((request.getRoleTags() != null && !request.getRoleTags().isEmpty()) ||
             (request.getSeriesTags() != null && !request.getSeriesTags().isEmpty()) ||
@@ -269,13 +419,16 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
             }
         }
 
-        // 排序
+        // 排序：置顶优先，然后按指定排序
         if ("hot".equals(request.getSortBy())) {
-            wrapper.orderByDesc(Post::getHotScore);
+            wrapper.orderByDesc(Post::getIsPinned) // 置顶优先
+                    .orderByDesc(Post::getHotScore);
         } else if ("like".equals(request.getSortBy())) {
-            wrapper.orderByDesc(Post::getLikeCount);
+            wrapper.orderByDesc(Post::getIsPinned) // 置顶优先
+                    .orderByDesc(Post::getLikeCount);
         } else {
-            wrapper.orderByDesc(Post::getCreatedAt);
+            wrapper.orderByDesc(Post::getIsPinned) // 置顶优先
+                    .orderByDesc(Post::getCreatedAt);
         }
 
         IPage<Post> postPage = this.page(page, wrapper);
@@ -461,6 +614,8 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
                 .cover(post.getCover())
                 .content(post.getContent())
                 .watermarkFlag(post.getWatermarkFlag())
+                .isPinned(post.getIsPinned())
+                .isFeatured(post.getIsFeatured())
                 .status(post.getStatus())
                 .auditStatus(post.getAuditStatus())
                 .auditReason(post.getAuditReason())
@@ -581,6 +736,94 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
                 .collect(Collectors.toList());
         
         Page<PostResponse> responsePage = new Page<>(pageResult.getCurrent(), pageResult.getSize(), pageResult.getTotal());
+        responsePage.setRecords(responses);
+        return responsePage;
+    }
+
+    @Override
+    @Transactional
+    public void pinPost(Long postId, Long moderatorId) {
+        Post post = this.getById(postId);
+        if (post == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
+        post.setIsPinned(1);
+        this.updateById(post);
+    }
+
+    @Override
+    @Transactional
+    public void unpinPost(Long postId, Long moderatorId) {
+        Post post = this.getById(postId);
+        if (post == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
+        post.setIsPinned(0);
+        this.updateById(post);
+    }
+
+    @Override
+    @Transactional
+    public void featurePost(Long postId, Long moderatorId) {
+        Post post = this.getById(postId);
+        if (post == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
+        post.setIsFeatured(1);
+        this.updateById(post);
+    }
+
+    @Override
+    @Transactional
+    public void unfeaturePost(Long postId, Long moderatorId) {
+        Post post = this.getById(postId);
+        if (post == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
+        post.setIsFeatured(0);
+        this.updateById(post);
+    }
+
+    @Override
+    public IPage<PostResponse> getPinnedPosts(String section, Integer page, Integer pageSize) {
+        Page<Post> pageRequest = new Page<>(page, pageSize);
+        LambdaQueryWrapper<Post> wrapper = new LambdaQueryWrapper<Post>()
+                .eq(Post::getIsPinned, 1)
+                .eq(Post::getStatus, 0)
+                .eq(Post::getAuditStatus, 1)
+                .orderByDesc(Post::getCreatedAt);
+        
+        if (section != null && !section.isEmpty()) {
+            wrapper.eq(Post::getSection, section);
+        }
+        
+        IPage<Post> pageResult = this.page(pageRequest, wrapper);
+        Page<PostResponse> responsePage = new Page<>(pageResult.getCurrent(), pageResult.getSize(), pageResult.getTotal());
+        List<PostResponse> responses = pageResult.getRecords().stream()
+                .map(post -> buildPostResponse(post, null))
+                .collect(Collectors.toList());
+        responsePage.setRecords(responses);
+        return responsePage;
+    }
+
+    @Override
+    public IPage<PostResponse> getFeaturedPosts(String section, Integer page, Integer pageSize) {
+        Page<Post> pageRequest = new Page<>(page, pageSize);
+        LambdaQueryWrapper<Post> wrapper = new LambdaQueryWrapper<Post>()
+                .eq(Post::getIsFeatured, 1)
+                .eq(Post::getStatus, 0)
+                .eq(Post::getAuditStatus, 1)
+                .orderByDesc(Post::getCreatedAt);
+        
+        if (section != null && !section.isEmpty()) {
+            wrapper.eq(Post::getSection, section);
+        }
+        
+        IPage<Post> pageResult = this.page(pageRequest, wrapper);
+        Page<PostResponse> responsePage = new Page<>(pageResult.getCurrent(), pageResult.getSize(), pageResult.getTotal());
+        List<PostResponse> responses = pageResult.getRecords().stream()
+                .map(post -> buildPostResponse(post, null))
+                .collect(Collectors.toList());
         responsePage.setRecords(responses);
         return responsePage;
     }

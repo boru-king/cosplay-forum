@@ -74,6 +74,24 @@ const routes = [
     meta: { title: '管理员后台', requiresAuth: true, requiresAdmin: true }
   },
   {
+    path: '/appeals/create',
+    name: 'AppealCreate',
+    component: () => import('@/views/AppealCreate.vue'),
+    meta: { title: '提交申诉', requiresAuth: true }
+  },
+  {
+    path: '/appeals/my',
+    name: 'MyAppeals',
+    component: () => import('@/views/MyAppeals.vue'),
+    meta: { title: '我的申诉', requiresAuth: true }
+  },
+  {
+    path: '/notifies',
+    name: 'Notifies',
+    component: () => import('@/views/Notifies.vue'),
+    meta: { title: '我的消息', requiresAuth: true }
+  },
+  {
     path: '/:pathMatch(.*)*',
     name: 'NotFound',
     component: () => import('@/views/NotFound.vue'),

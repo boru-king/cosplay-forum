@@ -6,7 +6,7 @@
         <el-col :span="18">
           <div class="main-content">
             <h2>最新作品</h2>
-            <PostList />
+            <PostList :query-params="{ pageSize: 6 }" :preview-limit="6" />
           </div>
         </el-col>
         <el-col :span="6">

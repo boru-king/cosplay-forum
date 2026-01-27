@@ -1,0 +1,115 @@
+package com.cosforum.service.impl;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.cosforum.dto.NotifyResponse;
+import com.cosforum.entity.Notify;
+import com.cosforum.mapper.NotifyMapper;
+import com.cosforum.service.NotifyService;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class NotifyServiceImpl implements NotifyService {
+
+    private final NotifyMapper notifyMapper;
+
+    public NotifyServiceImpl(NotifyMapper notifyMapper) {
+        this.notifyMapper = notifyMapper;
+    }
+
+    @Override
+    @Transactional
+    public void sendNotify(Long userId, String type, Long refId, String content) {
+        Notify notify = new Notify();
+        notify.setUserId(userId);
+        notify.setType(type);
+        notify.setRefId(refId);
+        notify.setContent(content);
+        notify.setIsRead(0); // 未读
+        notifyMapper.insert(notify);
+    }
+
+    @Override
+    public IPage<NotifyResponse> getMyNotifies(Long userId, Integer page, Integer pageSize, Boolean unreadOnly) {
+        Page<Notify> notifyPage = new Page<>(page, pageSize);
+        LambdaQueryWrapper<Notify> wrapper = new LambdaQueryWrapper<Notify>()
+                .eq(Notify::getUserId, userId);
+        
+        // 如果只查询未读消息
+        if (unreadOnly != null && unreadOnly) {
+            wrapper.eq(Notify::getIsRead, 0);
+        }
+        
+        wrapper.orderByDesc(Notify::getCreatedAt);
+        
+        IPage<Notify> notifyIPage = notifyMapper.selectPage(notifyPage, wrapper);
+        
+        return notifyIPage.convert(notify -> {
+            String typeName = getNotifyTypeName(notify.getType());
+            return NotifyResponse.builder()
+                    .id(notify.getId())
+                    .userId(notify.getUserId())
+                    .type(notify.getType())
+                    .typeName(typeName)
+                    .refId(notify.getRefId())
+                    .content(notify.getContent())
+                    .isRead(notify.getIsRead())
+                    .createdAt(notify.getCreatedAt())
+                    .build();
+        });
+    }
+
+    @Override
+    @Transactional
+    public void markAsRead(Long notifyId, Long userId) {
+        LambdaUpdateWrapper<Notify> wrapper = new LambdaUpdateWrapper<Notify>()
+                .eq(Notify::getId, notifyId)
+                .eq(Notify::getUserId, userId)
+                .set(Notify::getIsRead, 1);
+        notifyMapper.update(null, wrapper);
+    }
+
+    @Override
+    @Transactional
+    public void markAllAsRead(Long userId) {
+        LambdaUpdateWrapper<Notify> wrapper = new LambdaUpdateWrapper<Notify>()
+                .eq(Notify::getUserId, userId)
+                .eq(Notify::getIsRead, 0)
+                .set(Notify::getIsRead, 1);
+        notifyMapper.update(null, wrapper);
+    }
+
+    @Override
+    public Long getUnreadCount(Long userId) {
+        return notifyMapper.selectCount(
+                new LambdaQueryWrapper<Notify>()
+                        .eq(Notify::getUserId, userId)
+                        .eq(Notify::getIsRead, 0));
+    }
+
+    private String getNotifyTypeName(String type) {
+        switch (type) {
+            case "post_audit_pass":
+                return "作品审核通过";
+            case "post_audit_reject":
+                return "作品审核驳回";
+            case "comment":
+                return "评论";
+            case "reply":
+                return "回复";
+            case "mention":
+                return "@提醒";
+            case "like":
+                return "点赞";
+            case "favorite":
+                return "收藏";
+            case "follow":
+                return "关注";
+            default:
+                return "系统通知";
+        }
+    }
+}

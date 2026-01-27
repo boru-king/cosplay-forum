@@ -12,7 +12,7 @@
       >
         <el-menu-item index="home">首页</el-menu-item>
         <el-menu-item index="posts">作品</el-menu-item>
-        <el-menu-item index="topics">话题讨论</el-menu-item>
+        <el-menu-item index="topics">版区</el-menu-item>
       </el-menu>
       <div class="header-right">
         <template v-if="userStore.token">
@@ -30,7 +30,12 @@
               <el-dropdown-menu>
                 <el-dropdown-item command="homepage">我的主页</el-dropdown-item>
                 <el-dropdown-item command="favorites">我的收藏</el-dropdown-item>
+                <el-dropdown-item command="notifies">
+                  <span>我的消息</span>
+                  <el-badge v-if="unreadCount > 0" :value="unreadCount > 99 ? '99+' : unreadCount" style="margin-left: 8px;" />
+                </el-dropdown-item>
                 <el-dropdown-item command="profile">个人设置</el-dropdown-item>
+                <el-dropdown-item command="appeals">我的申诉</el-dropdown-item>
                 <el-dropdown-item v-if="isAdmin" command="admin" divided>后台管理</el-dropdown-item>
                 <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
               </el-dropdown-menu>
@@ -47,11 +52,11 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { Plus, ArrowDown } from '@element-plus/icons-vue'
-import request from '@/utils/request'
+import { notifyApi } from '@/api/notify'
 
 const router = useRouter()
 const route = useRoute()
@@ -83,6 +88,18 @@ const handleSelect = (key) => {
   if (key === 'topics') router.push('/topics')
 }
 
+const unreadCount = ref(0)
+
+const loadUnreadCount = async () => {
+  if (!userStore.token) return
+  try {
+    const count = await notifyApi.getUnreadCount()
+    unreadCount.value = count || 0
+  } catch (error) {
+    console.error('加载未读消息数失败:', error)
+  }
+}
+
 const handleCommand = (command) => {
   if (command === 'homepage') {
     if (userStore.userInfo?.id) {
@@ -90,14 +107,53 @@ const handleCommand = (command) => {
     }
   } else if (command === 'favorites') {
     router.push('/favorites')
+  } else if (command === 'notifies') {
+    router.push('/notifies')
   } else if (command === 'profile') {
     router.push('/profile')
+  } else if (command === 'appeals') {
+    router.push('/appeals/my')
   } else if (command === 'admin') {
     router.push('/admin')
   } else if (command === 'logout') {
     userStore.logout()
   }
 }
+
+// 定期刷新未读消息数
+let unreadCountTimer = null
+
+// 监听用户登录状态变化
+watch(() => userStore.token, (newToken) => {
+  if (newToken) {
+    loadUnreadCount()
+    // 每30秒刷新一次未读消息数
+    if (unreadCountTimer) {
+      clearInterval(unreadCountTimer)
+    }
+    unreadCountTimer = setInterval(loadUnreadCount, 30000)
+  } else {
+    unreadCount.value = 0
+    if (unreadCountTimer) {
+      clearInterval(unreadCountTimer)
+      unreadCountTimer = null
+    }
+  }
+}, { immediate: true })
+
+onMounted(() => {
+  if (userStore.token) {
+    loadUnreadCount()
+    // 每30秒刷新一次未读消息数
+    unreadCountTimer = setInterval(loadUnreadCount, 30000)
+  }
+})
+
+onUnmounted(() => {
+  if (unreadCountTimer) {
+    clearInterval(unreadCountTimer)
+  }
+})
 </script>
 
 <style scoped>

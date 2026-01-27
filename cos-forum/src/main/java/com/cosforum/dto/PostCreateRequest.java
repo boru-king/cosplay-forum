@@ -26,5 +26,7 @@ public class PostCreateRequest {
     private Boolean watermarkFlag; // 是否添加水印
 
     private Integer status; // 0正常 2草稿
+
+    private String section; // 展区：技巧/妆造/展会/其他
 }
 

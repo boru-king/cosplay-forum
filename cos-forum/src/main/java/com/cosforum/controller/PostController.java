@@ -12,6 +12,7 @@ import com.cosforum.mapper.UserMapper;
 import com.cosforum.service.PostService;
 import com.cosforum.service.SearchHistoryService;
 import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -41,10 +42,22 @@ public class PostController {
     @PutMapping("/{postId}")
     public ApiResponse<Void> updatePost(
             @PathVariable Long postId,
-            Authentication authentication,
-            @Valid @RequestBody PostUpdateRequest request) {
+            @Valid @RequestBody PostUpdateRequest request,
+            Authentication authentication) {
         User user = getUserFromAuth(authentication);
         postService.updatePost(postId, user.getId(), request);
+        return ApiResponse.success(null);
+    }
+
+    /**
+     * 重新提交审核
+     */
+    @PostMapping("/{postId}/resubmit")
+    public ApiResponse<Void> resubmitForAudit(
+            @PathVariable Long postId,
+            Authentication authentication) {
+        User user = getUserFromAuth(authentication);
+        postService.resubmitForAudit(postId, user.getId());
         return ApiResponse.success(null);
     }
 
@@ -104,6 +117,82 @@ public class PostController {
         User user = getUserFromAuth(authentication);
         IPage<PostResponse> favorites = postService.getFavoritesByFolder(user.getId(), folderId, page, pageSize);
         return ApiResponse.success(favorites);
+    }
+
+    /**
+     * 置顶作品（版主/管理员）
+     */
+    @PostMapping("/{postId}/pin")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MODERATOR')")
+    public ApiResponse<Void> pinPost(
+            @PathVariable Long postId,
+            Authentication authentication) {
+        User user = getUserFromAuth(authentication);
+        postService.pinPost(postId, user.getId());
+        return ApiResponse.success(null);
+    }
+
+    /**
+     * 取消置顶作品（版主/管理员）
+     */
+    @PostMapping("/{postId}/unpin")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MODERATOR')")
+    public ApiResponse<Void> unpinPost(
+            @PathVariable Long postId,
+            Authentication authentication) {
+        User user = getUserFromAuth(authentication);
+        postService.unpinPost(postId, user.getId());
+        return ApiResponse.success(null);
+    }
+
+    /**
+     * 标记作品为精华（版主/管理员）
+     */
+    @PostMapping("/{postId}/feature")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MODERATOR')")
+    public ApiResponse<Void> featurePost(
+            @PathVariable Long postId,
+            Authentication authentication) {
+        User user = getUserFromAuth(authentication);
+        postService.featurePost(postId, user.getId());
+        return ApiResponse.success(null);
+    }
+
+    /**
+     * 取消精华标记（版主/管理员）
+     */
+    @PostMapping("/{postId}/unfeature")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MODERATOR')")
+    public ApiResponse<Void> unfeaturePost(
+            @PathVariable Long postId,
+            Authentication authentication) {
+        User user = getUserFromAuth(authentication);
+        postService.unfeaturePost(postId, user.getId());
+        return ApiResponse.success(null);
+    }
+
+    /**
+     * 获取置顶作品列表
+     */
+    @GetMapping("/pinned")
+    public ApiResponse<IPage<PostResponse>> getPinnedPosts(
+            @RequestParam(required = false) String section,
+            @RequestParam(defaultValue = "1") Integer page,
+            @RequestParam(defaultValue = "10") Integer pageSize) {
+        IPage<PostResponse> posts = postService.getPinnedPosts(section, page, pageSize);
+        return ApiResponse.success(posts);
+    }
+
+    /**
+     * 获取精华作品列表
+     */
+    @GetMapping("/featured")
+    public ApiResponse<IPage<PostResponse>> getFeaturedPosts(
+            @RequestParam(required = false) String section,
+            @RequestParam(defaultValue = "1") Integer page,
+            @RequestParam(defaultValue = "10") Integer pageSize) {
+        IPage<PostResponse> posts = postService.getFeaturedPosts(section, page, pageSize);
+        return ApiResponse.success(posts);
     }
 
     private User getUserFromAuth(Authentication authentication) {

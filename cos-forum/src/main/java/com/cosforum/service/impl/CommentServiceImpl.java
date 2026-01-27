@@ -15,14 +15,19 @@ import com.cosforum.mapper.CommentMapper;
 import com.cosforum.mapper.PostMapper;
 import com.cosforum.mapper.UserMapper;
 import com.cosforum.service.CommentService;
+import com.cosforum.service.NotifyService;
 import com.cosforum.service.PostService;
 import com.cosforum.util.MentionParser;
 import com.cosforum.util.SensitiveWordFilter;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -33,14 +38,19 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
     private final PostService postService;
     private final SensitiveWordFilter sensitiveWordFilter;
     private final MentionParser mentionParser;
+    private final NotifyService notifyService;
+    private final ObjectMapper objectMapper;
 
     public CommentServiceImpl(PostMapper postMapper, UserMapper userMapper, PostService postService, 
-                              SensitiveWordFilter sensitiveWordFilter, MentionParser mentionParser) {
+                              SensitiveWordFilter sensitiveWordFilter, MentionParser mentionParser,
+                              NotifyService notifyService, ObjectMapper objectMapper) {
         this.postMapper = postMapper;
         this.userMapper = userMapper;
         this.postService = postService;
         this.sensitiveWordFilter = sensitiveWordFilter;
         this.mentionParser = mentionParser;
+        this.notifyService = notifyService;
+        this.objectMapper = objectMapper;
     }
 
     @Override
@@ -106,7 +116,61 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
             postService.incrementCommentCount(request.getPostId());
         }
 
+        // 发送通知
+        sendCommentNotifications(comment, post, userId);
+
         return comment.getId();
+    }
+
+    /**
+     * 发送评论相关通知
+     */
+    private void sendCommentNotifications(Comment comment, Post post, Long commenterId) {
+        User commenter = userMapper.selectById(commenterId);
+        if (commenter == null) return;
+
+        String commenterName = commenter.getNickname() != null ? commenter.getNickname() : commenter.getUsername();
+        Set<Long> notifiedUserIds = new HashSet<>(); // 避免重复通知
+
+        // 1. 如果是顶级评论，通知作品作者（如果评论者不是作者本人）
+        if (comment.getParentId() == null || comment.getParentId() == 0) {
+            Long postAuthorId = post.getAuthorId();
+            if (!postAuthorId.equals(commenterId)) {
+                String content = String.format("%s 评论了您的作品《%s》", commenterName, post.getTitle());
+                notifyService.sendNotify(postAuthorId, "comment", comment.getPostId(), content);
+                notifiedUserIds.add(postAuthorId);
+            }
+        } else {
+            // 2. 如果是回复评论，通知被回复的用户（如果回复者不是被回复者本人）
+            Comment parentComment = this.getById(comment.getParentId());
+            if (parentComment != null) {
+                Long parentCommenterId = parentComment.getUserId();
+                if (!parentCommenterId.equals(commenterId)) {
+                    String content = String.format("%s 回复了您的评论", commenterName);
+                    notifyService.sendNotify(parentCommenterId, "reply", comment.getId(), content);
+                    notifiedUserIds.add(parentCommenterId);
+                }
+            }
+        }
+
+        // 3. 通知被@的用户（排除已通知的用户、评论者本人、作品作者）
+        if (comment.getAtUsers() != null && !comment.getAtUsers().isEmpty()) {
+            try {
+                List<Long> atUserIds = objectMapper.readValue(comment.getAtUsers(), new TypeReference<List<Long>>() {});
+                for (Long atUserId : atUserIds) {
+                    // 排除评论者本人、作品作者、已通知的用户
+                    if (!atUserId.equals(commenterId) 
+                        && !atUserId.equals(post.getAuthorId())
+                        && !notifiedUserIds.contains(atUserId)) {
+                        String content = String.format("%s 在评论中@了您", commenterName);
+                        notifyService.sendNotify(atUserId, "mention", comment.getId(), content);
+                        notifiedUserIds.add(atUserId);
+                    }
+                }
+            } catch (Exception e) {
+                // 忽略JSON解析错误
+            }
+        }
     }
 
     @Override

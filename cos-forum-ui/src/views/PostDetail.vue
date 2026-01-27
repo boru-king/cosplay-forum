@@ -3,6 +3,34 @@
     <Header />
     <div class="container" v-if="post">
       <el-card>
+        <!-- 审核状态提示 -->
+        <el-alert
+          v-if="isOwnPost && post.auditStatus === 0"
+          title="审核中"
+          type="warning"
+          :closable="false"
+          style="margin-bottom: 20px"
+        >
+          <template #default>
+            您的作品正在审核中，审核通过后将会显示
+          </template>
+        </el-alert>
+        <el-alert
+          v-if="isOwnPost && post.auditStatus === 2"
+          title="审核未通过"
+          type="error"
+          :closable="false"
+          style="margin-bottom: 20px"
+        >
+          <template #default>
+            <div>
+              <p style="margin: 8px 0;">驳回原因：{{ post.auditReason || '不符合社区规范' }}</p>
+              <el-button type="primary" size="small" @click="handleResubmit">
+                修改后重新提交审核
+              </el-button>
+            </div>
+          </template>
+        </el-alert>
         <div class="post-header">
           <h1>{{ post.title }}</h1>
           <div class="post-meta">
@@ -30,6 +58,14 @@
               >
                 <el-icon><Star /></el-icon>
                 收藏
+              </el-button>
+              <el-button
+                v-if="isOwnPost"
+                type="danger"
+                @click="handleDelete"
+              >
+                <el-icon><Delete /></el-icon>
+                删除
               </el-button>
             </div>
           </div>
@@ -141,8 +177,8 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { postApi } from '@/api/post'
-import { ElMessage } from 'element-plus'
-import { View, Goods, Star, ChatDotRound, Plus } from '@element-plus/icons-vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { View, Goods, Star, ChatDotRound, Plus, Delete } from '@element-plus/icons-vue'
 import Header from '@/components/Header.vue'
 import CommentList from '@/components/CommentList.vue'
 import request from '@/utils/request'
@@ -151,6 +187,11 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 const post = ref(null)
+
+// 判断是否是自己的作品
+const isOwnPost = computed(() => {
+  return post.value && userStore.userInfo && post.value.authorId === userStore.userInfo.id
+})
 
 const allTags = computed(() => {
   if (!post.value) return []
@@ -258,6 +299,8 @@ const handleFavorite = async () => {
       post.value.isFavorited = false
       // 重新加载作品信息以获取准确的收藏数
       await loadPost()
+      // 触发收藏变化事件，通知其他页面刷新
+      window.dispatchEvent(new CustomEvent('favorite-changed'))
       ElMessage.success('已取消收藏')
     } catch (error) {
       console.error('取消收藏失败:', error)
@@ -322,6 +365,8 @@ const confirmFavorite = async () => {
     post.value.isFavorited = true
     post.value.favCount = (post.value.favCount || 0) + 1
     favoriteDialogVisible.value = false
+    // 触发收藏变化事件，通知其他页面刷新
+    window.dispatchEvent(new CustomEvent('favorite-changed'))
     ElMessage.success('收藏成功')
   } catch (error) {
     console.error('收藏失败:', error)
@@ -350,6 +395,35 @@ const handleCommentDeleted = () => {
 const goToUserProfile = () => {
   if (post.value?.authorId) {
     router.push(`/user/${post.value.authorId}`)
+  }
+}
+
+const handleResubmit = () => {
+  // 跳转到编辑页面，传递postId
+  router.push({
+    path: '/posts/create',
+    query: { id: post.value.id }
+  })
+}
+
+const handleDelete = async () => {
+  try {
+    await ElMessageBox.confirm('确定要删除这个作品吗？删除后无法恢复！', '警告', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    
+    try {
+      await postApi.deletePost(post.value.id)
+      ElMessage.success('删除成功')
+      router.push('/posts')
+    } catch (error) {
+      console.error('删除失败:', error)
+      ElMessage.error('删除失败，请重试')
+    }
+  } catch {
+    // 用户取消删除
   }
 }
 

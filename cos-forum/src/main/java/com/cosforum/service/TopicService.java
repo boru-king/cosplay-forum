@@ -1,5 +1,6 @@
 package com.cosforum.service;
 
+import com.cosforum.dto.TopicCreateRequest;
 import com.cosforum.dto.TopicResponse;
 
 import java.util.List;
@@ -34,4 +35,9 @@ public interface TopicService {
      * 获取话题下的作品列表
      */
     List<Long> getTopicPostIds(Long topicId);
+
+    /**
+     * 创建话题
+     */
+    TopicResponse createTopic(TopicCreateRequest request);
 }

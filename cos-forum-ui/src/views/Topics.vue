@@ -6,7 +6,7 @@
         <el-col :span="18">
           <div class="main-content">
             <!-- 版块标签 -->
-            <el-tabs v-model="activeSection" @tab-change="handleSectionChange">
+            <el-tabs v-model="activeSection" @tab-change="handleSectionChange" style="margin-bottom: 20px;">
               <el-tab-pane label="全部" name=""></el-tab-pane>
               <el-tab-pane label="技巧" name="技巧"></el-tab-pane>
               <el-tab-pane label="妆造" name="妆造"></el-tab-pane>
@@ -14,12 +14,8 @@
               <el-tab-pane label="其他" name="其他"></el-tab-pane>
             </el-tabs>
 
-            <!-- 话题列表 -->
-            <div class="topics-list" v-loading="loading">
-              <div v-if="topics.length === 0 && !loading" class="empty-topics">
-                暂无话题，快来创建第一个话题吧~
-              </div>
-              
+            <!-- 话题列表（仅在"全部"标签下显示，且仅当有话题时显示） -->
+            <div class="topics-list" v-loading="loading" v-if="!activeSection && topics.length > 0">
               <el-card
                 v-for="topic in topics"
                 :key="topic.id"
@@ -58,43 +54,53 @@
                 class="pagination"
               />
             </div>
+
+            <!-- 展区作品列表 -->
+            <div class="section-posts" style="margin-top: 30px;">
+              <el-divider>
+                <span style="font-size: 18px; font-weight: 500;">
+                  {{ activeSection ? getSectionName(activeSection) + ' - 作品展示' : '全部作品展示' }}
+                </span>
+              </el-divider>
+              <PostList :section="activeSection || null" />
+            </div>
           </div>
         </el-col>
         <el-col :span="6">
           <div class="sidebar">
             <el-card>
               <template #header>
-                <span>置顶话题</span>
+                <span>置顶作品</span>
               </template>
-              <div v-if="pinnedTopics.length === 0" class="empty-list">暂无置顶话题</div>
+              <div v-if="pinnedPosts.length === 0" class="empty-list">暂无置顶作品</div>
               <div
-                v-for="topic in pinnedTopics"
-                :key="topic.id"
+                v-for="post in pinnedPosts"
+                :key="post.id"
                 class="sidebar-item"
-                @click="handleTopicClick(topic)"
+                @click="router.push(`/posts/${post.id}`)"
               >
                 <el-tag type="danger" size="small" style="margin-right: 4px;">
                   <el-icon><Top /></el-icon>
                 </el-tag>
-                {{ topic.name }}
+                <span class="sidebar-item-title">{{ post.title }}</span>
               </div>
             </el-card>
             
             <el-card style="margin-top: 20px;">
               <template #header>
-                <span>精华话题</span>
+                <span>精华作品</span>
               </template>
-              <div v-if="featuredTopics.length === 0" class="empty-list">暂无精华话题</div>
+              <div v-if="featuredPosts.length === 0" class="empty-list">暂无精华作品</div>
               <div
-                v-for="topic in featuredTopics"
-                :key="topic.id"
+                v-for="post in featuredPosts"
+                :key="post.id"
                 class="sidebar-item"
-                @click="handleTopicClick(topic)"
+                @click="router.push(`/posts/${post.id}`)"
               >
                 <el-tag type="warning" size="small" style="margin-right: 4px;">
                   <el-icon><Star /></el-icon>
                 </el-tag>
-                {{ topic.name }}
+                <span class="sidebar-item-title">{{ post.title }}</span>
               </div>
             </el-card>
           </div>
@@ -108,6 +114,8 @@
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import Header from '@/components/Header.vue'
+import PostList from '@/components/PostList.vue'
+import { postApi } from '@/api/post'
 import request from '@/utils/request'
 import { ElMessage } from 'element-plus'
 import { Top, Star } from '@element-plus/icons-vue'
@@ -116,8 +124,8 @@ const router = useRouter()
 
 const activeSection = ref('')
 const topics = ref([])
-const pinnedTopics = ref([])
-const featuredTopics = ref([])
+const pinnedPosts = ref([])
+const featuredPosts = ref([])
 const loading = ref(false)
 const total = ref(0)
 const currentPage = ref(1)
@@ -141,27 +149,29 @@ const loadTopics = async () => {
   }
 }
 
-const loadPinnedTopics = async () => {
+const loadPinnedPosts = async () => {
   try {
-    const result = await request.get('/topics/pinned')
-    pinnedTopics.value = result || []
+    const result = await postApi.getPinnedPosts(activeSection.value || null, 1, 10)
+    pinnedPosts.value = result.records || []
   } catch (error) {
-    console.error('加载置顶话题失败:', error)
+    console.error('加载置顶作品失败:', error)
   }
 }
 
-const loadFeaturedTopics = async () => {
+const loadFeaturedPosts = async () => {
   try {
-    const result = await request.get('/topics/featured')
-    featuredTopics.value = result || []
+    const result = await postApi.getFeaturedPosts(activeSection.value || null, 1, 10)
+    featuredPosts.value = result.records || []
   } catch (error) {
-    console.error('加载精华话题失败:', error)
+    console.error('加载精华作品失败:', error)
   }
 }
 
 const handleSectionChange = () => {
   currentPage.value = 1
   loadTopics()
+  loadPinnedPosts()
+  loadFeaturedPosts()
 }
 
 const handleTopicClick = async (topic) => {
@@ -198,8 +208,8 @@ const formatTime = (time) => {
 
 onMounted(() => {
   loadTopics()
-  loadPinnedTopics()
-  loadFeaturedTopics()
+  loadPinnedPosts()
+  loadFeaturedPosts()
 })
 </script>
 
@@ -310,5 +320,12 @@ onMounted(() => {
 
 .sidebar-item:hover {
   color: #409EFF;
+}
+
+.sidebar-item-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
 }
 </style>

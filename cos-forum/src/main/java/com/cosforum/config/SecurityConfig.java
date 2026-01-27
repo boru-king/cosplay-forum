@@ -54,6 +54,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/api/posts", "/api/posts/**").permitAll() // GET 请求允许匿名
                         .requestMatchers(HttpMethod.GET, "/api/comments/**").permitAll() // GET 评论允许匿名
+                        .requestMatchers(HttpMethod.GET, "/api/topics", "/api/topics/**").permitAll() // GET 话题允许匿名
                         .requestMatchers(
                                 "/api/auth/**",
                                 "/api/tags/**",

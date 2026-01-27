@@ -193,6 +193,11 @@ const authorId = computed(() => {
   return route.query.authorId ? Number(route.query.authorId) : null
 })
 
+// 从路由参数获取topicId（如果有）
+const topicId = computed(() => {
+  return route.query.topicId ? Number(route.query.topicId) : null
+})
+
 // 构建查询参数
 const queryParams = reactive({
   keyword: '',
@@ -200,6 +205,7 @@ const queryParams = reactive({
   seriesTags: [],
   styleTags: [],
   sortBy: '',
+  topicId: null,
   page: 1,
   pageSize: 12
 })
@@ -327,6 +333,9 @@ onMounted(() => {
   }
   if (route.query.sortBy) {
     sortBy.value = route.query.sortBy
+  }
+  if (route.query.topicId) {
+    queryParams.topicId = Number(route.query.topicId)
   }
   
   updateQueryParams()

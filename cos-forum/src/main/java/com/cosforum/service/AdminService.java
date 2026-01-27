@@ -3,10 +3,12 @@ package com.cosforum.service;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.cosforum.dto.AppealHandleRequest;
 import com.cosforum.dto.AppealResponse;
+import com.cosforum.dto.OpLogResponse;
 import com.cosforum.dto.PostAuditRequest;
 import com.cosforum.dto.PostQueryRequest;
 import com.cosforum.dto.PostResponse;
 import com.cosforum.dto.StatisticsResponse;
+import com.cosforum.dto.UserResponse;
 import com.cosforum.entity.Post;
 
 import java.time.LocalDateTime;
@@ -21,6 +23,16 @@ public interface AdminService {
      * 获取待审核作品列表
      */
     IPage<PostResponse> getPendingPosts(PostQueryRequest request);
+
+    /**
+     * 获取已发布作品列表（用于违规下架）
+     */
+    IPage<PostResponse> getPublishedPosts(PostQueryRequest request);
+
+    /**
+     * 下架违规作品（将status设置为1）
+     */
+    void takeDownPost(Long postId, String reason);
 
     /**
      * 删除违规作品（管理员删除）
@@ -71,4 +83,14 @@ public interface AdminService {
      * 处理申诉
      */
     void handleAppeal(Long appealId, AppealHandleRequest request, Long handlerId);
+
+    /**
+     * 获取用户列表（分页）
+     */
+    IPage<UserResponse> getUserList(Integer page, Integer pageSize, String keyword);
+
+    /**
+     * 获取操作日志列表（分页）
+     */
+    IPage<OpLogResponse> getOpLogs(Integer page, Integer pageSize, Long userId, String action);
 }

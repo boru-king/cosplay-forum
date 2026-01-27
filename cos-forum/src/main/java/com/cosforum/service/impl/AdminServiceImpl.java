@@ -7,13 +7,17 @@ import com.cosforum.common.ErrorCode;
 import com.cosforum.common.exception.BusinessException;
 import com.cosforum.dto.AppealHandleRequest;
 import com.cosforum.dto.AppealResponse;
+import com.cosforum.dto.OpLogResponse;
 import com.cosforum.dto.PostAuditRequest;
 import com.cosforum.dto.PostQueryRequest;
 import com.cosforum.dto.PostResponse;
+import com.cosforum.dto.PunishResponse;
 import com.cosforum.dto.StatisticsResponse;
 import com.cosforum.dto.TagStatistic;
+import com.cosforum.dto.UserResponse;
 import com.cosforum.entity.Appeal;
 import com.cosforum.entity.Comment;
+import com.cosforum.entity.OpLog;
 import com.cosforum.entity.Post;
 import com.cosforum.entity.PostLike;
 import com.cosforum.entity.PostTag;
@@ -23,6 +27,7 @@ import com.cosforum.entity.User;
 import com.cosforum.mapper.AppealMapper;
 import com.cosforum.mapper.CommentMapper;
 import com.cosforum.mapper.FavoriteItemMapper;
+import com.cosforum.mapper.OpLogMapper;
 import com.cosforum.mapper.PostLikeMapper;
 import com.cosforum.mapper.PostMapper;
 import com.cosforum.mapper.PostTagMapper;
@@ -31,7 +36,9 @@ import com.cosforum.mapper.TagMapper;
 import com.cosforum.mapper.UserMapper;
 import com.cosforum.service.AdminService;
 import com.cosforum.service.PostService;
+import com.cosforum.service.RoleService;
 import com.cosforum.util.OpLogUtil;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -55,6 +62,10 @@ public class AdminServiceImpl implements AdminService {
     private final TagMapper tagMapper;
     private final PostTagMapper postTagMapper;
     private final OpLogUtil opLogUtil;
+    private final RoleService roleService;
+    private final OpLogMapper opLogMapper;
+    private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
+    private final com.cosforum.service.NotifyService notifyService;
 
     public AdminServiceImpl(
             PostMapper postMapper,
@@ -67,7 +78,11 @@ public class AdminServiceImpl implements AdminService {
             AppealMapper appealMapper,
             TagMapper tagMapper,
             PostTagMapper postTagMapper,
-            OpLogUtil opLogUtil) {
+            OpLogUtil opLogUtil,
+            RoleService roleService,
+            OpLogMapper opLogMapper,
+            ObjectMapper objectMapper,
+            com.cosforum.service.NotifyService notifyService) {
         this.postMapper = postMapper;
         this.postService = postService;
         this.userMapper = userMapper;
@@ -79,6 +94,10 @@ public class AdminServiceImpl implements AdminService {
         this.tagMapper = tagMapper;
         this.postTagMapper = postTagMapper;
         this.opLogUtil = opLogUtil;
+        this.roleService = roleService;
+        this.opLogMapper = opLogMapper;
+        this.objectMapper = objectMapper;
+        this.notifyService = notifyService;
     }
 
     @Override
@@ -102,6 +121,19 @@ public class AdminServiceImpl implements AdminService {
 
         postMapper.updateById(post);
 
+        // 发送通知给作者
+        String notifyContent;
+        if (request.getAuditStatus() == 1) {
+            // 审核通过
+            notifyContent = String.format("您的作品《%s》已通过审核", post.getTitle());
+            notifyService.sendNotify(post.getAuthorId(), "post_audit_pass", postId, notifyContent);
+        } else if (request.getAuditStatus() == 2) {
+            // 审核驳回
+            String reason = request.getAuditReason() != null ? request.getAuditReason() : "不符合社区规范";
+            notifyContent = String.format("您的作品《%s》审核未通过，原因：%s", post.getTitle(), reason);
+            notifyService.sendNotify(post.getAuthorId(), "post_audit_reject", postId, notifyContent);
+        }
+
         // 记录操作日志
         Map<String, Object> detail = new HashMap<>();
         detail.put("postId", postId);
@@ -117,6 +149,43 @@ public class AdminServiceImpl implements AdminService {
         auditRequest.setPageSize(request.getPageSize());
         auditRequest.setAuditStatus(0); // 待审核
         return postService.queryPosts(auditRequest, null);
+    }
+
+    @Override
+    public IPage<PostResponse> getPublishedPosts(PostQueryRequest request) {
+        PostQueryRequest publishedRequest = new PostQueryRequest();
+        publishedRequest.setPage(request.getPage());
+        publishedRequest.setPageSize(request.getPageSize());
+        publishedRequest.setAuditStatus(1); // 已通过审核
+        publishedRequest.setStatus(0); // 正常状态（未下架）
+        if (request.getKeyword() != null) {
+            publishedRequest.setKeyword(request.getKeyword());
+        }
+        if (request.getAuthorId() != null) {
+            publishedRequest.setAuthorId(request.getAuthorId());
+        }
+        return postService.queryPosts(publishedRequest, null);
+    }
+
+    @Override
+    @Transactional
+    public void takeDownPost(Long postId, String reason) {
+        Post post = postMapper.selectById(postId);
+        if (post == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
+        
+        post.setStatus(1); // 标记为下架
+        if (reason != null && !reason.trim().isEmpty()) {
+            post.setAuditReason(reason);
+        }
+        postMapper.updateById(post);
+        
+        // 记录操作日志
+        Map<String, Object> detail = new HashMap<>();
+        detail.put("postId", postId);
+        detail.put("reason", reason);
+        opLogUtil.log(null, "admin:take_down_post", detail);
     }
 
     @Override
@@ -308,10 +377,11 @@ public class AdminServiceImpl implements AdminService {
                 .sum();
 
         // 热门标签统计（Top 10）
-        List<Tag> hotTags = tagMapper.selectList(
+        Page<Tag> tagPage = new Page<>(1, 10);
+        IPage<Tag> hotTagsPage = tagMapper.selectPage(tagPage, 
                 new LambdaQueryWrapper<Tag>()
-                        .orderByDesc(Tag::getHotScore)
-                        .last("LIMIT 10"));
+                        .orderByDesc(Tag::getHotScore));
+        List<Tag> hotTags = hotTagsPage.getRecords();
         
         List<TagStatistic> hotTagStatistics = hotTags.stream()
                 .map(tag -> {
@@ -470,5 +540,112 @@ public class AdminServiceImpl implements AdminService {
         detail.put("status", request.getStatus());
         detail.put("handleReason", request.getHandleReason());
         opLogUtil.log(handlerId, "appeal:handle", detail);
+    }
+
+    @Override
+    public IPage<UserResponse> getUserList(Integer page, Integer pageSize, String keyword) {
+        Page<User> userPage = new Page<>(page, pageSize);
+        LambdaQueryWrapper<User> wrapper = new LambdaQueryWrapper<User>()
+                .orderByDesc(User::getCreatedAt);
+        
+        if (keyword != null && !keyword.trim().isEmpty()) {
+            wrapper.and(w -> w.like(User::getUsername, keyword)
+                    .or().like(User::getNickname, keyword)
+                    .or().like(User::getEmail, keyword));
+        }
+        
+        IPage<User> userIPage = userMapper.selectPage(userPage, wrapper);
+        
+        return userIPage.convert(user -> {
+            // 加载用户角色
+            List<String> roles = roleService.getUserRoleCodes(user.getId());
+            
+            // 加载当前有效的处罚记录
+            List<Punish> activePunishes = punishMapper.selectList(
+                    new LambdaQueryWrapper<Punish>()
+                            .eq(Punish::getUserId, user.getId())
+                            .and(w -> w.isNull(Punish::getEndAt)
+                                    .or().gt(Punish::getEndAt, LocalDateTime.now()))
+                            .orderByDesc(Punish::getCreatedAt));
+            
+            List<PunishResponse> punishResponses = activePunishes.stream()
+                    .map(punish -> {
+                        User operator = punish.getOperatorId() != null 
+                                ? userMapper.selectById(punish.getOperatorId()) : null;
+                        return PunishResponse.builder()
+                                .id(punish.getId())
+                                .userId(punish.getUserId())
+                                .type(punish.getType())
+                                .reason(punish.getReason())
+                                .operatorId(punish.getOperatorId())
+                                .operatorName(operator != null ? operator.getNickname() : null)
+                                .startAt(punish.getStartAt())
+                                .endAt(punish.getEndAt())
+                                .createdAt(punish.getCreatedAt())
+                                .build();
+                    })
+                    .collect(Collectors.toList());
+            
+            return UserResponse.builder()
+                    .id(user.getId())
+                    .username(user.getUsername())
+                    .email(user.getEmail())
+                    .phone(user.getPhone())
+                    .nickname(user.getNickname())
+                    .avatar(user.getAvatar())
+                    .intro(user.getIntro())
+                    .gender(user.getGender())
+                    .birthday(user.getBirthday())
+                    .status(user.getStatus())
+                    .lastLoginAt(user.getLastLoginAt())
+                    .createdAt(user.getCreatedAt())
+                    .roles(roles)
+                    .activePunishes(punishResponses)
+                    .build();
+        });
+    }
+
+    @Override
+    public IPage<OpLogResponse> getOpLogs(Integer page, Integer pageSize, Long userId, String action) {
+        Page<OpLog> logPage = new Page<>(page, pageSize);
+        LambdaQueryWrapper<OpLog> wrapper = new LambdaQueryWrapper<OpLog>()
+                .orderByDesc(OpLog::getCreatedAt);
+        
+        if (userId != null) {
+            wrapper.eq(OpLog::getUserId, userId);
+        }
+        
+        if (action != null && !action.trim().isEmpty()) {
+            wrapper.like(OpLog::getAction, action);
+        }
+        
+        IPage<OpLog> logIPage = opLogMapper.selectPage(logPage, wrapper);
+        
+        return logIPage.convert(log -> {
+            User user = log.getUserId() != null ? userMapper.selectById(log.getUserId()) : null;
+            
+            // 解析detail JSON
+            Map<String, Object> detailMap = null;
+            if (log.getDetail() != null && !log.getDetail().trim().isEmpty()) {
+                try {
+                    detailMap = objectMapper.readValue(log.getDetail(), 
+                            new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
+                } catch (Exception e) {
+                    // 忽略解析错误
+                }
+            }
+            
+            return OpLogResponse.builder()
+                    .id(log.getId())
+                    .userId(log.getUserId())
+                    .username(user != null ? user.getUsername() : null)
+                    .nickname(user != null ? user.getNickname() : null)
+                    .action(log.getAction())
+                    .ip(log.getIp())
+                    .ua(log.getUa())
+                    .detail(detailMap)
+                    .createdAt(log.getCreatedAt())
+                    .build();
+        });
     }
 }

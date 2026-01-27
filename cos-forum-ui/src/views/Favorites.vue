@@ -21,15 +21,29 @@
             class="folder-section"
           >
             <div class="folder-header">
-              <h4 
-                class="folder-name clickable"
-                @click="goToFolderDetail(folder.id)"
-              >
-                {{ folder.name }}
-                <el-tag v-if="folder.isDefault" size="small" type="info" style="margin-left: 8px;">默认</el-tag>
-                <span class="folder-count">({{ folder.itemCount || 0 }})</span>
-              </h4>
-              <p v-if="folder.description" class="folder-description">{{ folder.description }}</p>
+              <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+                <div style="flex: 1;">
+                  <h4 
+                    class="folder-name clickable"
+                    @click="goToFolderDetail(folder.id)"
+                  >
+                    {{ folder.name }}
+                    <el-tag v-if="folder.isDefault" size="small" type="info" style="margin-left: 8px;">默认</el-tag>
+                    <span class="folder-count">({{ folder.itemCount || 0 }})</span>
+                  </h4>
+                  <p v-if="folder.description" class="folder-description">{{ folder.description }}</p>
+                </div>
+                <el-button
+                  v-if="!folder.isDefault"
+                  type="danger"
+                  text
+                  size="small"
+                  @click="handleDeleteFolder(folder)"
+                >
+                  <el-icon><Delete /></el-icon>
+                  删除
+                </el-button>
+              </div>
             </div>
             <PostList 
               :folder-id="folder.id" 
@@ -46,12 +60,14 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onActivated, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Delete } from '@element-plus/icons-vue'
 import Header from '@/components/Header.vue'
 import PostList from '@/components/PostList.vue'
-import request from '@/utils/request'
+import { favoriteApi } from '@/api/favorite'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -67,7 +83,7 @@ const goToFolderDetail = (folderId) => {
 const loadFavoriteFolders = async () => {
   loadingFolders.value = true
   try {
-    const folders = await request.get('/favorites/folders')
+    const folders = await favoriteApi.getFolders()
     favoriteFolders.value = folders || []
   } catch (error) {
     console.error('加载收藏夹失败:', error)
@@ -77,10 +93,58 @@ const loadFavoriteFolders = async () => {
   }
 }
 
+// 删除收藏夹
+const handleDeleteFolder = async (folder) => {
+  try {
+    await ElMessageBox.confirm(
+      `确定要删除收藏夹"${folder.name}"吗？删除后该收藏夹中的所有作品将被移除，此操作不可恢复！`,
+      '警告',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+    
+    try {
+      await favoriteApi.deleteFolder(folder.id)
+      // 触发收藏变化事件，通知其他页面刷新
+      window.dispatchEvent(new CustomEvent('favorite-changed'))
+      ElMessage.success('删除成功')
+      // 重新加载收藏夹列表
+      await loadFavoriteFolders()
+    } catch (error) {
+      console.error('删除收藏夹失败:', error)
+      ElMessage.error(error.message || '删除失败，请重试')
+    }
+  } catch {
+    // 用户取消删除
+  }
+}
+
+// 监听收藏变化事件
+const handleFavoriteChange = () => {
+  loadFavoriteFolders()
+}
+
 onMounted(() => {
   if (userStore.token) {
     loadFavoriteFolders()
   }
+  // 监听收藏变化事件
+  window.addEventListener('favorite-changed', handleFavoriteChange)
+})
+
+// 页面激活时刷新（从其他页面返回时）
+onActivated(() => {
+  if (userStore.token) {
+    loadFavoriteFolders()
+  }
+})
+
+// 组件卸载时移除事件监听
+onUnmounted(() => {
+  window.removeEventListener('favorite-changed', handleFavoriteChange)
 })
 </script>
 

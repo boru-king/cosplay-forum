@@ -147,7 +147,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, onActivated, onUnmounted, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { User, Calendar, Message, Clock } from '@element-plus/icons-vue'
@@ -344,6 +344,13 @@ const goToFolderDetail = (folderId) => {
   router.push(`/favorites/folder/${folderId}`)
 }
 
+// 监听收藏变化事件
+const handleFavoriteChange = () => {
+  if (isOwnProfile.value || homepageConfig.value.showFavorites) {
+    loadFavoriteFolders()
+  }
+}
+
 onMounted(() => {
   loadUserInfo()
   // 根据路由或配置决定默认显示的tab
@@ -352,6 +359,20 @@ onMounted(() => {
   } else if (!(isOwnProfile.value || homepageConfig.value.showRecentPosts)) {
     activeTab.value = 'favorites'
   }
+  // 监听收藏变化事件
+  window.addEventListener('favorite-changed', handleFavoriteChange)
+})
+
+// 页面激活时刷新（从其他页面返回时）
+onActivated(() => {
+  if (isOwnProfile.value || homepageConfig.value.showFavorites) {
+    loadFavoriteFolders()
+  }
+})
+
+// 组件卸载时移除事件监听
+onUnmounted(() => {
+  window.removeEventListener('favorite-changed', handleFavoriteChange)
 })
 </script>
 

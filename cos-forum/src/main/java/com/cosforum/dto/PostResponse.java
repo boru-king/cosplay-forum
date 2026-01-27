@@ -26,6 +26,8 @@ public class PostResponse {
     private List<String> seriesTags;
     private List<String> styleTags;
     private Integer watermarkFlag;
+    private Integer isPinned; // 是否置顶：0否 1是
+    private Integer isFeatured; // 是否精华：0否 1是
     private Integer status;
     private Integer auditStatus;
     private String auditReason;

@@ -22,7 +22,10 @@ public class Post implements Serializable {
     private String roleTags; // JSON格式
     private String seriesTags; // JSON格式
     private String styleTags; // JSON格式
+    private String section; // 展区：技巧/妆造/展会/其他
     private Integer watermarkFlag;
+    private Integer isPinned; // 是否置顶：0否 1是
+    private Integer isFeatured; // 是否精华：0否 1是
     private Integer status; // 0正常 1下架 2草稿
     private Integer auditStatus; // 0待审 1通过 2驳回
     private String auditReason;

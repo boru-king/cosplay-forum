@@ -2,6 +2,7 @@ package com.cosforum.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.cosforum.dto.TopicCreateRequest;
 import com.cosforum.dto.TopicResponse;
 import com.cosforum.entity.Topic;
 import com.cosforum.entity.TopicPost;
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -98,6 +100,23 @@ public class TopicServiceImpl extends ServiceImpl<TopicMapper, Topic> implements
         return topicPosts.stream()
                 .map(TopicPost::getPostId)
                 .collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional
+    public TopicResponse createTopic(TopicCreateRequest request) {
+        Topic topic = new Topic();
+        topic.setName(request.getName());
+        topic.setSection(request.getSection());
+        topic.setDescription(request.getDescription());
+        topic.setIsPinned(0);
+        topic.setIsFeatured(0);
+        topic.setCreatedAt(LocalDateTime.now());
+        topic.setUpdatedAt(LocalDateTime.now());
+        
+        this.save(topic);
+        
+        return buildTopicResponse(topic);
     }
 
     private TopicResponse buildTopicResponse(Topic topic) {

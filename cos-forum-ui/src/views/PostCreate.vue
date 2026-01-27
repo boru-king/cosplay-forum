@@ -4,8 +4,16 @@
     <div class="container">
       <el-card>
         <template #header>
-          <h2>发布作品</h2>
+          <h2>{{ isEditMode ? '编辑作品' : '发布作品' }}</h2>
         </template>
+        <!-- 如果是编辑被驳回的作品，显示驳回原因 -->
+        <el-alert
+          v-if="isEditMode && auditReason"
+          :title="`驳回原因：${auditReason}`"
+          type="error"
+          :closable="false"
+          style="margin-bottom: 20px"
+        />
         <el-form :model="form" :rules="rules" ref="formRef" label-width="100px">
           <el-form-item label="标题" prop="title">
             <el-input v-model="form.title" placeholder="请输入作品标题" maxlength="200" show-word-limit />
@@ -34,6 +42,7 @@
               :limit="9"
               :headers="uploadHeaders"
               :data="getUploadData"
+              :file-list="imageFileList"
             >
               <el-icon><Plus /></el-icon>
             </el-upload>
@@ -82,12 +91,31 @@
               <el-option v-for="tag in styleTags" :key="tag" :label="tag" :value="tag" />
             </el-select>
           </el-form-item>
+          <el-form-item label="展区选择">
+            <el-select
+              v-model="form.section"
+              placeholder="选择展区（可选）"
+              clearable
+              style="width: 100%"
+            >
+              <el-option label="角色扮演技巧" value="技巧" />
+              <el-option label="妆造教程" value="妆造" />
+              <el-option label="展会信息" value="展会" />
+              <el-option label="其他" value="其他" />
+            </el-select>
+            <div style="margin-top: 8px; color: #909399; font-size: 12px;">
+              选择作品所属的展区，便于其他用户发现
+            </div>
+          </el-form-item>
           <el-form-item>
             <el-checkbox v-model="form.watermarkFlag">添加水印保护</el-checkbox>
           </el-form-item>
           <el-form-item>
-            <el-button type="primary" @click="handleSubmit" :loading="loading">发布</el-button>
-            <el-button @click="handleSaveDraft">保存草稿</el-button>
+            <el-button type="primary" @click="handleSubmit" :loading="loading">
+              {{ isEditMode ? '保存并重新提交审核' : '发布' }}
+            </el-button>
+            <el-button v-if="!isEditMode" @click="handleSaveDraft">保存草稿</el-button>
+            <el-button @click="router.back()">取消</el-button>
           </el-form-item>
         </el-form>
       </el-card>
@@ -97,7 +125,7 @@
 
 <script setup>
 import { ref, reactive, onMounted, computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { postApi } from '@/api/post'
 import { tagApi } from '@/api/tag'
@@ -106,9 +134,12 @@ import { Plus } from '@element-plus/icons-vue'
 import Header from '@/components/Header.vue'
 
 const router = useRouter()
+const route = useRoute()
 const userStore = useUserStore()
 const formRef = ref()
 const loading = ref(false)
+const isEditMode = ref(false)
+const postId = ref(null)
 const uploadUrl = ref('http://localhost:8080/api/upload')
 
 // 上传请求头，包含 token
@@ -137,7 +168,19 @@ const form = reactive({
   seriesTags: [],
   styleTags: [],
   watermarkFlag: false,
-  status: 0
+  status: 0,
+  section: '其他' // 展区：技巧/妆造/展会/其他，默认值为"其他"
+})
+
+const auditReason = ref('')
+
+// 图片文件列表（用于编辑模式）
+const imageFileList = computed(() => {
+  if (!form.images || form.images.length === 0) return []
+  return form.images.map(url => ({
+    url: url,
+    name: url.split('/').pop()
+  }))
 })
 
 const roleTags = ref([])
@@ -162,6 +205,7 @@ const loadTags = async () => {
     console.error('加载标签失败:', error)
   }
 }
+
 
 const handleCoverSuccess = (response) => {
   console.log('封面图上传响应:', response)
@@ -189,9 +233,38 @@ const handleUploadError = (error) => {
 }
 
 const handleRemove = (file) => {
-  const index = form.images.indexOf(file.url)
-  if (index > -1) {
-    form.images.splice(index, 1)
+  // 处理编辑模式下的图片删除
+  if (file.url) {
+    const index = form.images.indexOf(file.url)
+    if (index > -1) {
+      form.images.splice(index, 1)
+    }
+  } else if (file.response && file.response.data && file.response.data.url) {
+    const index = form.images.indexOf(file.response.data.url)
+    if (index > -1) {
+      form.images.splice(index, 1)
+    }
+  }
+}
+
+const loadPost = async () => {
+  if (!postId.value) return
+  try {
+    const post = await postApi.getPostById(postId.value)
+    form.title = post.title || ''
+    form.cover = post.cover || ''
+    form.images = post.images || []
+    form.content = post.content || ''
+    form.roleTags = post.roleTags || []
+    form.seriesTags = post.seriesTags || []
+    form.styleTags = post.styleTags || []
+    form.watermarkFlag = post.watermarkFlag === 1
+    form.status = post.status || 0
+    form.section = post.section || '其他'
+    auditReason.value = post.auditReason || ''
+  } catch (error) {
+    console.error('加载作品失败:', error)
+    ElMessage.error('加载作品失败')
   }
 }
 
@@ -199,12 +272,24 @@ const handleSubmit = async () => {
   await formRef.value.validate()
   loading.value = true
   try {
-    await postApi.createPost(form)
-    ElMessage.success('发布成功')
-    router.push('/posts')
+    if (isEditMode.value && postId.value) {
+      // 编辑模式：更新作品
+      await postApi.updatePost(postId.value, form)
+      // 如果作品被驳回，重新提交审核
+      if (auditReason.value) {
+        await postApi.resubmitForAudit(postId.value)
+      }
+      ElMessage.success('修改成功，作品已重新提交审核')
+      router.push(`/posts/${postId.value}`)
+    } else {
+      // 新建模式：创建作品
+      await postApi.createPost(form)
+      ElMessage.success('发布成功，作品正在审核中，审核通过后将会显示')
+      router.push(`/user/${userStore.userInfo.id}`)
+    }
   } catch (error) {
-    console.error('发布失败:', error)
-    const message = error.response?.data?.message || error.message || '发布失败，请重试'
+    console.error('操作失败:', error)
+    const message = error.response?.data?.message || error.message || '操作失败，请重试'
     ElMessage.error(message)
   } finally {
     loading.value = false
@@ -223,6 +308,13 @@ const handleSaveDraft = async () => {
 
 onMounted(() => {
   loadTags()
+  // 检查是否是编辑模式
+  const editId = route.params.id || route.query.id
+  if (editId) {
+    isEditMode.value = true
+    postId.value = parseInt(editId)
+    loadPost()
+  }
 })
 </script>
 

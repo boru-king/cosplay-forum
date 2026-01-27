@@ -2,10 +2,13 @@
   <div class="admin-dashboard">
     <Header />
     <div class="container">
-      <el-card>
-        <template #header>
-          <h2>数据统计</h2>
-        </template>
+      <el-tabs v-model="activeTab" type="border-card">
+        <!-- 数据统计标签页 -->
+        <el-tab-pane label="数据统计" name="statistics">
+          <el-card>
+            <template #header>
+              <h2>数据统计</h2>
+            </template>
         <div class="statistics">
           <el-row :gutter="20">
             <el-col :span="6">
@@ -91,37 +94,43 @@
               </el-statistic>
             </el-col>
           </el-row>
-        </div>
-      </el-card>
+            </div>
+          </el-card>
 
-      <el-card style="margin-top: 20px" v-if="statistics.hotTags && statistics.hotTags.length > 0">
-        <template #header>
-          <h2>热门标签分析</h2>
-        </template>
-        <div class="hot-tags">
-          <el-table :data="statistics.hotTags" stripe>
-            <el-table-column prop="name" label="标签名称" width="200" />
-            <el-table-column prop="type" label="类型" width="120">
-              <template #default="{ row }">
-                <el-tag :type="getTagTypeColor(row.type)">
-                  {{ getTagTypeName(row.type) }}
-                </el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column prop="hotScore" label="热度值" width="120" sortable />
-            <el-table-column prop="usageCount" label="使用次数" width="120" sortable />
-          </el-table>
-        </div>
-      </el-card>
+          <el-card style="margin-top: 20px" v-if="statistics.hotTags && statistics.hotTags.length > 0">
+            <template #header>
+              <h2>热门标签分析</h2>
+            </template>
+            <div class="hot-tags">
+              <el-table :data="statistics.hotTags" stripe>
+                <el-table-column prop="name" label="标签名称" width="200" />
+                <el-table-column prop="type" label="类型" width="120">
+                  <template #default="{ row }">
+                    <el-tag :type="getTagTypeColor(row.type)">
+                      {{ getTagTypeName(row.type) }}
+                    </el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="hotScore" label="热度值" width="120" sortable />
+                <el-table-column prop="usageCount" label="使用次数" width="120" sortable />
+              </el-table>
+            </div>
+          </el-card>
+        </el-tab-pane>
 
-      <el-card style="margin-top: 20px">
-        <template #header>
-          <div class="card-header">
-            <h2>待审核作品</h2>
-            <el-button type="primary" @click="loadPendingPosts">刷新</el-button>
-          </div>
-        </template>
-        <el-table :data="pendingPosts" v-loading="loading" stripe>
+        <!-- 内容审核标签页 -->
+        <el-tab-pane label="内容审核" name="audit">
+          <el-tabs v-model="auditSubTab" type="card" style="margin-bottom: 20px">
+            <!-- 待审核作品 -->
+            <el-tab-pane label="待审核作品" name="pending">
+              <el-card>
+                <template #header>
+                  <div class="card-header">
+                    <h2>待审核作品</h2>
+                    <el-button type="primary" @click="loadPendingPosts">刷新</el-button>
+                  </div>
+                </template>
+                <el-table :data="pendingPosts" v-loading="loading" stripe>
           <el-table-column prop="id" label="ID" width="80" />
           <el-table-column prop="title" label="标题" min-width="200" />
           <el-table-column prop="authorName" label="作者" width="120" />
@@ -130,31 +139,351 @@
               {{ formatTime(row.createdAt) }}
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="200" fixed="right">
-            <template #default="{ row }">
-              <el-button type="success" size="small" @click="handleApprove(row)">
-                通过
-              </el-button>
-              <el-button type="danger" size="small" @click="handleReject(row)">
-                驳回
-              </el-button>
-              <el-button type="warning" size="small" @click="handleDelete(row)">
-                删除
-              </el-button>
+                  <el-table-column label="操作" width="350" fixed="right">
+                    <template #default="{ row }">
+                      <el-button type="primary" size="small" @click="handleViewPost(row)">
+                        查看
+                      </el-button>
+                      <el-button type="success" size="small" @click="handleApprove(row)">
+                        通过
+                      </el-button>
+                      <el-button type="danger" size="small" @click="handleReject(row)">
+                        驳回
+                      </el-button>
+                      <el-button type="warning" size="small" @click="handleDelete(row)">
+                        删除
+                      </el-button>
+                    </template>
+                  </el-table-column>
+                </el-table>
+                <el-pagination
+                  v-model:current-page="pagination.page"
+                  v-model:page-size="pagination.pageSize"
+                  :total="pagination.total"
+                  :page-sizes="[10, 20, 50]"
+                  layout="total, sizes, prev, pager, next"
+                  @size-change="handleSizeChange"
+                  @current-change="handlePageChange"
+                  style="margin-top: 20px"
+                />
+              </el-card>
+            </el-tab-pane>
+
+            <!-- 已发布作品 -->
+            <el-tab-pane label="已发布作品" name="published">
+              <el-card>
+                <template #header>
+                  <div class="card-header">
+                    <h2>已发布作品（违规下架）</h2>
+                    <div>
+                      <el-input
+                        v-model="publishedSearchKeyword"
+                        placeholder="搜索作品标题/作者"
+                        style="width: 250px; margin-right: 10px"
+                        clearable
+                        @clear="handlePublishedSearch"
+                        @keyup.enter="handlePublishedSearch"
+                      >
+                        <template #prefix>
+                          <el-icon><Search /></el-icon>
+                        </template>
+                      </el-input>
+                      <el-button type="primary" @click="handlePublishedSearch">搜索</el-button>
+                      <el-button type="primary" @click="loadPublishedPosts" style="margin-left: 10px">刷新</el-button>
+                    </div>
+                  </div>
+                </template>
+                <el-table :data="publishedPosts" v-loading="publishedLoading" stripe>
+                  <el-table-column prop="id" label="ID" width="80" />
+                  <el-table-column prop="title" label="标题" min-width="200" />
+                  <el-table-column prop="authorName" label="作者" width="120" />
+                  <el-table-column prop="viewCount" label="浏览量" width="100" />
+                  <el-table-column prop="likeCount" label="点赞数" width="100" />
+                  <el-table-column prop="createdAt" label="发布时间" width="180">
+                    <template #default="{ row }">
+                      {{ formatTime(row.createdAt) }}
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="操作" width="200" fixed="right">
+                    <template #default="{ row }">
+                      <el-button type="info" size="small" @click="handleViewPost(row)">
+                        查看
+                      </el-button>
+                      <el-button type="warning" size="small" @click="handleTakeDown(row)">
+                        下架
+                      </el-button>
+                      <el-button type="danger" size="small" @click="handleDeletePublished(row)">
+                        删除
+                      </el-button>
+                    </template>
+                  </el-table-column>
+                </el-table>
+                <el-pagination
+                  v-model:current-page="publishedPagination.page"
+                  v-model:page-size="publishedPagination.pageSize"
+                  :total="publishedPagination.total"
+                  :page-sizes="[10, 20, 50]"
+                  layout="total, sizes, prev, pager, next"
+                  @size-change="handlePublishedSizeChange"
+                  @current-change="handlePublishedPageChange"
+                  style="margin-top: 20px"
+                />
+              </el-card>
+            </el-tab-pane>
+          </el-tabs>
+        </el-tab-pane>
+
+        <!-- 用户管理标签页 -->
+        <el-tab-pane label="用户管理" name="users">
+          <el-card>
+            <template #header>
+              <div class="card-header">
+                <h2>用户列表</h2>
+                <div>
+                  <el-input
+                    v-model="userSearchKeyword"
+                    placeholder="搜索用户名/昵称/邮箱"
+                    style="width: 250px; margin-right: 10px"
+                    clearable
+                    @clear="handleUserSearch"
+                    @keyup.enter="handleUserSearch"
+                  >
+                    <template #prefix>
+                      <el-icon><Search /></el-icon>
+                    </template>
+                  </el-input>
+                  <el-button type="primary" @click="handleUserSearch">搜索</el-button>
+                </div>
+              </div>
             </template>
-          </el-table-column>
-        </el-table>
-        <el-pagination
-          v-model:current-page="pagination.page"
-          v-model:page-size="pagination.pageSize"
-          :total="pagination.total"
-          :page-sizes="[10, 20, 50]"
-          layout="total, sizes, prev, pager, next"
-          @size-change="handleSizeChange"
-          @current-change="handlePageChange"
-          style="margin-top: 20px"
-        />
-      </el-card>
+            <el-table :data="users" v-loading="userLoading" stripe>
+              <el-table-column prop="id" label="ID" width="80" />
+              <el-table-column prop="username" label="用户名" width="120" />
+              <el-table-column prop="nickname" label="昵称" width="120" />
+              <el-table-column prop="email" label="邮箱" width="180" />
+              <el-table-column label="角色" width="120">
+                <template #default="{ row }">
+                  <el-tag
+                    v-for="role in row.roles"
+                    :key="role"
+                    :type="getRoleType(role)"
+                    size="small"
+                    style="margin-right: 4px"
+                  >
+                    {{ getRoleName(role) }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="状态" width="100">
+                <template #default="{ row }">
+                  <el-tag :type="row.status === 0 ? 'success' : 'danger'">
+                    {{ row.status === 0 ? '正常' : '封禁' }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="处罚记录" width="150">
+                <template #default="{ row }">
+                  <el-tag
+                    v-for="punish in row.activePunishes"
+                    :key="punish.id"
+                    :type="getPunishTypeColor(punish.type)"
+                    size="small"
+                    style="margin-right: 4px"
+                  >
+                    {{ getPunishTypeName(punish.type) }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column prop="createdAt" label="注册时间" width="180">
+                <template #default="{ row }">
+                  {{ formatTime(row.createdAt) }}
+                </template>
+              </el-table-column>
+              <el-table-column label="操作" width="300" fixed="right">
+                <template #default="{ row }">
+                  <el-dropdown trigger="click" @command="(cmd) => handleUserAction(cmd, row)">
+                    <el-button type="primary" size="small">
+                      操作 <el-icon><ArrowDown /></el-icon>
+                    </el-button>
+                    <template #dropdown>
+                      <el-dropdown-menu>
+                        <el-dropdown-item command="warn" :disabled="row.status === 1">
+                          <el-icon><Warning /></el-icon> 警告
+                        </el-dropdown-item>
+                        <el-dropdown-item command="mute" :disabled="row.status === 1">
+                          <el-icon><ChatLineRound /></el-icon> 禁言
+                        </el-dropdown-item>
+                        <el-dropdown-item command="ban" :disabled="row.status === 1">
+                          <el-icon><Lock /></el-icon> 封禁
+                        </el-dropdown-item>
+                        <el-dropdown-item command="unban" :disabled="row.status === 0">
+                          <el-icon><Unlock /></el-icon> 解封
+                        </el-dropdown-item>
+                        <el-dropdown-item command="unmute" divided>
+                          <el-icon><ChatLineRound /></el-icon> 解禁言
+                        </el-dropdown-item>
+                      </el-dropdown-menu>
+                    </template>
+                  </el-dropdown>
+                </template>
+              </el-table-column>
+            </el-table>
+            <el-pagination
+              v-model:current-page="userPagination.page"
+              v-model:page-size="userPagination.pageSize"
+              :total="userPagination.total"
+              :page-sizes="[10, 20, 50]"
+              layout="total, sizes, prev, pager, next"
+              @size-change="handleUserSizeChange"
+              @current-change="handleUserPageChange"
+              style="margin-top: 20px"
+            />
+          </el-card>
+        </el-tab-pane>
+
+        <!-- 申诉处理标签页 -->
+        <el-tab-pane label="申诉处理" name="appeals">
+          <el-card>
+            <template #header>
+              <div class="card-header">
+                <h2>用户申诉</h2>
+                <div>
+                  <el-select
+                    v-model="appealFilter"
+                    placeholder="筛选状态"
+                    clearable
+                    style="width: 150px; margin-right: 10px"
+                    @change="handleAppealFilterChange"
+                  >
+                    <el-option label="待处理" :value="0" />
+                    <el-option label="已通过" :value="1" />
+                    <el-option label="已驳回" :value="2" />
+                  </el-select>
+                  <el-button type="primary" @click="loadAppeals">刷新</el-button>
+                </div>
+              </div>
+            </template>
+            <el-table :data="appeals" v-loading="appealLoading" stripe>
+              <el-table-column prop="id" label="ID" width="80" />
+              <el-table-column prop="username" label="申诉用户" width="120" />
+              <el-table-column prop="type" label="申诉类型" width="120">
+                <template #default="{ row }">
+                  {{ getAppealTypeName(row.type) }}
+                </template>
+              </el-table-column>
+              <el-table-column prop="reason" label="申诉原因" min-width="150" show-overflow-tooltip />
+              <el-table-column prop="content" label="申诉内容" min-width="200" show-overflow-tooltip />
+              <el-table-column label="状态" width="100">
+                <template #default="{ row }">
+                  <el-tag :type="getAppealStatusColor(row.status)">
+                    {{ getAppealStatusName(row.status) }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column prop="handlerName" label="处理人" width="120" />
+              <el-table-column prop="createdAt" label="申诉时间" width="180">
+                <template #default="{ row }">
+                  {{ formatTime(row.createdAt) }}
+                </template>
+              </el-table-column>
+              <el-table-column label="操作" width="200" fixed="right">
+                <template #default="{ row }">
+                  <el-button
+                    v-if="row.status === 0"
+                    type="success"
+                    size="small"
+                    @click="handleApproveAppeal(row)"
+                  >
+                    通过
+                  </el-button>
+                  <el-button
+                    v-if="row.status === 0"
+                    type="danger"
+                    size="small"
+                    @click="handleRejectAppeal(row)"
+                  >
+                    驳回
+                  </el-button>
+                  <span v-else style="color: #909399">已处理</span>
+                </template>
+              </el-table-column>
+            </el-table>
+            <el-pagination
+              v-model:current-page="appealPagination.page"
+              v-model:page-size="appealPagination.pageSize"
+              :total="appealPagination.total"
+              :page-sizes="[10, 20, 50]"
+              layout="total, sizes, prev, pager, next"
+              @size-change="handleAppealSizeChange"
+              @current-change="handleAppealPageChange"
+              style="margin-top: 20px"
+            />
+          </el-card>
+        </el-tab-pane>
+
+        <!-- 操作日志标签页 -->
+        <el-tab-pane label="操作日志" name="logs">
+          <el-card>
+            <template #header>
+              <div class="card-header">
+                <h2>操作日志</h2>
+                <div>
+                  <el-input
+                    v-model="logSearchAction"
+                    placeholder="搜索操作类型"
+                    style="width: 200px; margin-right: 10px"
+                    clearable
+                    @clear="handleLogSearch"
+                    @keyup.enter="handleLogSearch"
+                  >
+                    <template #prefix>
+                      <el-icon><Search /></el-icon>
+                    </template>
+                  </el-input>
+                  <el-button type="primary" @click="handleLogSearch">搜索</el-button>
+                </div>
+              </div>
+            </template>
+            <el-table :data="opLogs" v-loading="logLoading" stripe>
+              <el-table-column prop="id" label="ID" width="80" />
+              <el-table-column prop="username" label="操作用户" width="120" />
+              <el-table-column prop="action" label="操作类型" width="200" />
+              <el-table-column prop="ip" label="IP地址" width="150" />
+              <el-table-column label="操作详情" min-width="200">
+                <template #default="{ row }">
+                  <el-popover
+                    v-if="row.detail"
+                    placement="top"
+                    width="300"
+                    trigger="hover"
+                  >
+                    <template #reference>
+                      <el-button type="text" size="small">查看详情</el-button>
+                    </template>
+                    <pre style="max-height: 200px; overflow: auto">{{ JSON.stringify(row.detail, null, 2) }}</pre>
+                  </el-popover>
+                  <span v-else style="color: #909399">无详情</span>
+                </template>
+              </el-table-column>
+              <el-table-column prop="createdAt" label="操作时间" width="180">
+                <template #default="{ row }">
+                  {{ formatTime(row.createdAt) }}
+                </template>
+              </el-table-column>
+            </el-table>
+            <el-pagination
+              v-model:current-page="logPagination.page"
+              v-model:page-size="logPagination.pageSize"
+              :total="logPagination.total"
+              :page-sizes="[10, 20, 50]"
+              layout="total, sizes, prev, pager, next"
+              @size-change="handleLogSizeChange"
+              @current-change="handleLogPageChange"
+              style="margin-top: 20px"
+            />
+          </el-card>
+        </el-tab-pane>
+      </el-tabs>
     </div>
 
     <!-- 驳回对话框 -->
@@ -196,18 +525,74 @@
         <el-button type="danger" @click="confirmRejectAppeal">确定驳回</el-button>
       </template>
     </el-dialog>
+
+    <!-- 用户操作对话框 -->
+    <el-dialog v-model="userActionDialog.visible" :title="getUserActionTitle()" width="500px">
+      <el-form :model="userActionDialog.form">
+        <el-form-item label="原因" required>
+          <el-input
+            v-model="userActionDialog.form.reason"
+            type="textarea"
+            :rows="4"
+            placeholder="请输入操作原因"
+            maxlength="255"
+            show-word-limit
+          />
+        </el-form-item>
+        <el-form-item v-if="userActionDialog.type === 'mute'" label="禁言天数">
+          <el-input-number
+            v-model="userActionDialog.form.days"
+            :min="1"
+            :max="365"
+            placeholder="留空表示永久禁言"
+            style="width: 100%"
+          />
+          <div style="margin-top: 8px; color: #909399; font-size: 12px;">
+            留空表示永久禁言
+          </div>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="userActionDialog.visible = false">取消</el-button>
+        <el-button type="primary" @click="handleUserActionConfirm">确定</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 下架作品对话框 -->
+    <el-dialog v-model="takeDownDialog.visible" title="下架作品" width="500px">
+      <el-form :model="takeDownDialog">
+        <el-form-item label="下架原因" required>
+          <el-input
+            v-model="takeDownDialog.reason"
+            type="textarea"
+            :rows="4"
+            placeholder="请输入下架原因"
+            maxlength="255"
+            show-word-limit
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="takeDownDialog.visible = false">取消</el-button>
+        <el-button type="warning" @click="confirmTakeDown">确定下架</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   User, UserFilled, Document, Check, Clock, Close,
-  View, Goods, Star, ChatDotRound
+  View, Goods, Star, ChatDotRound, Search, ArrowDown,
+  Warning, ChatLineRound, Lock, Unlock
 } from '@element-plus/icons-vue'
 import { adminApi } from '@/api/admin'
 import Header from '@/components/Header.vue'
+
+const activeTab = ref('statistics')
+const auditSubTab = ref('pending')
 
 const statistics = ref({
   totalUsers: 0,
@@ -232,6 +617,21 @@ const pagination = ref({
   total: 0
 })
 
+// 已发布作品相关
+const publishedPosts = ref([])
+const publishedLoading = ref(false)
+const publishedSearchKeyword = ref('')
+const publishedPagination = ref({
+  page: 1,
+  pageSize: 20,
+  total: 0
+})
+const takeDownDialog = ref({
+  visible: false,
+  postId: null,
+  reason: ''
+})
+
 const rejectDialog = ref({
   visible: false,
   form: {
@@ -252,6 +652,37 @@ const appealRejectDialog = ref({
   visible: false,
   appealId: null,
   reason: ''
+})
+
+// 用户管理相关
+const users = ref([])
+const userLoading = ref(false)
+const userSearchKeyword = ref('')
+const userPagination = ref({
+  page: 1,
+  pageSize: 20,
+  total: 0
+})
+
+// 操作日志相关
+const opLogs = ref([])
+const logLoading = ref(false)
+const logSearchAction = ref('')
+const logPagination = ref({
+  page: 1,
+  pageSize: 20,
+  total: 0
+})
+
+// 用户操作对话框
+const userActionDialog = ref({
+  visible: false,
+  type: '', // warn/mute/ban
+  userId: null,
+  form: {
+    reason: '',
+    days: null // 禁言天数
+  }
 })
 
 const loadStatistics = async () => {
@@ -355,6 +786,91 @@ const handleSizeChange = () => {
 
 const handlePageChange = () => {
   loadPendingPosts()
+}
+
+// 已发布作品相关方法
+const loadPublishedPosts = async () => {
+  publishedLoading.value = true
+  try {
+    const params = {
+      page: publishedPagination.value.page,
+      pageSize: publishedPagination.value.pageSize
+    }
+    if (publishedSearchKeyword.value) {
+      params.keyword = publishedSearchKeyword.value
+    }
+    const result = await adminApi.getPublishedPosts(params)
+    publishedPosts.value = result.records || []
+    publishedPagination.value.total = result.total || 0
+  } catch (error) {
+    console.error('加载已发布作品失败:', error)
+    ElMessage.error('加载已发布作品失败')
+  } finally {
+    publishedLoading.value = false
+  }
+}
+
+const handlePublishedSearch = () => {
+  publishedPagination.value.page = 1
+  loadPublishedPosts()
+}
+
+const handlePublishedSizeChange = () => {
+  publishedPagination.value.page = 1
+  loadPublishedPosts()
+}
+
+const handlePublishedPageChange = () => {
+  loadPublishedPosts()
+}
+
+const handleViewPost = (post) => {
+  // 在新窗口打开作品详情
+  window.open(`/posts/${post.id}`, '_blank')
+}
+
+const handleTakeDown = (post) => {
+  takeDownDialog.value.postId = post.id
+  takeDownDialog.value.reason = ''
+  takeDownDialog.value.visible = true
+}
+
+const confirmTakeDown = async () => {
+  if (!takeDownDialog.value.reason.trim()) {
+    ElMessage.warning('请输入下架原因')
+    return
+  }
+
+  try {
+    await adminApi.takeDownPost(takeDownDialog.value.postId, takeDownDialog.value.reason.trim())
+    ElMessage.success('下架成功')
+    takeDownDialog.value.visible = false
+    loadPublishedPosts()
+    loadStatistics()
+  } catch (error) {
+    console.error('下架失败:', error)
+    ElMessage.error('下架失败')
+  }
+}
+
+const handleDeletePublished = async (post) => {
+  try {
+    await ElMessageBox.confirm('确定要删除该作品吗？删除后无法恢复！', '警告', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    
+    await adminApi.deleteViolationPost(post.id)
+    ElMessage.success('删除成功')
+    loadPublishedPosts()
+    loadStatistics()
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('删除失败:', error)
+      ElMessage.error('删除失败')
+    }
+  }
 }
 
 const loadAppeals = async () => {
@@ -494,10 +1010,210 @@ const getTagTypeColor = (type) => {
   return colorMap[type] || ''
 }
 
+// 用户管理相关方法
+const loadUsers = async () => {
+  userLoading.value = true
+  try {
+    const params = {
+      page: userPagination.value.page,
+      pageSize: userPagination.value.pageSize
+    }
+    if (userSearchKeyword.value) {
+      params.keyword = userSearchKeyword.value
+    }
+    const result = await adminApi.getUserList(params)
+    users.value = result.records || []
+    userPagination.value.total = result.total || 0
+  } catch (error) {
+    console.error('加载用户列表失败:', error)
+    ElMessage.error('加载用户列表失败')
+  } finally {
+    userLoading.value = false
+  }
+}
+
+const handleUserSearch = () => {
+  userPagination.value.page = 1
+  loadUsers()
+}
+
+const handleUserSizeChange = () => {
+  userPagination.value.page = 1
+  loadUsers()
+}
+
+const handleUserPageChange = () => {
+  loadUsers()
+}
+
+const handleUserAction = (command, user) => {
+  userActionDialog.value.userId = user.id
+  userActionDialog.value.type = command
+  userActionDialog.value.form.reason = ''
+  userActionDialog.value.form.days = null
+  
+  if (command === 'unban' || command === 'unmute') {
+    // 直接执行解封/解禁言
+    handleUserActionConfirm()
+  } else {
+    // 打开对话框
+    userActionDialog.value.visible = true
+  }
+}
+
+const handleUserActionConfirm = async () => {
+  const { type, userId, form } = userActionDialog.value
+  
+  try {
+    switch (type) {
+      case 'warn':
+        if (!form.reason.trim()) {
+          ElMessage.warning('请输入警告原因')
+          return
+        }
+        await adminApi.warnUser(userId, form.reason)
+        ElMessage.success('警告成功')
+        break
+      case 'mute':
+        if (!form.reason.trim()) {
+          ElMessage.warning('请输入禁言原因')
+          return
+        }
+        await adminApi.muteUser(userId, form.reason, form.days || null)
+        ElMessage.success('禁言成功')
+        break
+      case 'ban':
+        if (!form.reason.trim()) {
+          ElMessage.warning('请输入封禁原因')
+          return
+        }
+        await adminApi.banUser(userId, form.reason)
+        ElMessage.success('封禁成功')
+        break
+      case 'unban':
+        await adminApi.unbanUser(userId)
+        ElMessage.success('解封成功')
+        break
+      case 'unmute':
+        await adminApi.unmuteUser(userId)
+        ElMessage.success('解禁言成功')
+        break
+    }
+    userActionDialog.value.visible = false
+    loadUsers()
+  } catch (error) {
+    console.error('操作失败:', error)
+    ElMessage.error('操作失败，请重试')
+  }
+}
+
+const getRoleName = (role) => {
+  const roleMap = {
+    ADMIN: '管理员',
+    MODERATOR: '版主',
+    USER: '普通用户'
+  }
+  return roleMap[role] || role
+}
+
+const getRoleType = (role) => {
+  const typeMap = {
+    ADMIN: 'danger',
+    MODERATOR: 'warning',
+    USER: 'info'
+  }
+  return typeMap[role] || ''
+}
+
+const getPunishTypeName = (type) => {
+  const typeMap = {
+    warn: '警告',
+    mute: '禁言',
+    ban: '封禁'
+  }
+  return typeMap[type] || type
+}
+
+const getPunishTypeColor = (type) => {
+  const colorMap = {
+    warn: 'warning',
+    mute: 'info',
+    ban: 'danger'
+  }
+  return colorMap[type] || ''
+}
+
+// 操作日志相关方法
+const loadOpLogs = async () => {
+  logLoading.value = true
+  try {
+    const params = {
+      page: logPagination.value.page,
+      pageSize: logPagination.value.pageSize
+    }
+    if (logSearchAction.value) {
+      params.action = logSearchAction.value
+    }
+    const result = await adminApi.getOpLogs(params)
+    opLogs.value = result.records || []
+    logPagination.value.total = result.total || 0
+  } catch (error) {
+    console.error('加载操作日志失败:', error)
+    ElMessage.error('加载操作日志失败')
+  } finally {
+    logLoading.value = false
+  }
+}
+
+const handleLogSearch = () => {
+  logPagination.value.page = 1
+  loadOpLogs()
+}
+
+const handleLogSizeChange = () => {
+  logPagination.value.page = 1
+  loadOpLogs()
+}
+
+const handleLogPageChange = () => {
+  loadOpLogs()
+}
+
+const getUserActionTitle = () => {
+  const titleMap = {
+    warn: '警告用户',
+    mute: '禁言用户',
+    ban: '封禁用户'
+  }
+  return titleMap[userActionDialog.value.type] || '操作'
+}
+
+// 监听标签页切换
+watch(activeTab, (newTab) => {
+  if (newTab === 'users' && users.value.length === 0) {
+    loadUsers()
+  } else if (newTab === 'logs' && opLogs.value.length === 0) {
+    loadOpLogs()
+  } else if (newTab === 'appeals' && appeals.value.length === 0) {
+    loadAppeals()
+  } else if (newTab === 'audit' && auditSubTab.value === 'published' && publishedPosts.value.length === 0) {
+    loadPublishedPosts()
+  }
+})
+
+// 监听内容审核子标签页切换
+watch(auditSubTab, (newTab) => {
+  if (newTab === 'published' && publishedPosts.value.length === 0) {
+    loadPublishedPosts()
+  }
+})
+
 onMounted(() => {
   loadStatistics()
   loadPendingPosts()
-  loadAppeals()
+  if (activeTab.value === 'appeals') {
+    loadAppeals()
+  }
 })
 </script>
 

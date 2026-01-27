@@ -12,7 +12,7 @@
             >
               <el-icon><ArrowLeft /></el-icon> 返回
             </el-button>
-            <div>
+            <div style="flex: 1;">
               <h2 class="folder-title">
                 {{ folderInfo.name }}
                 <el-tag v-if="folderInfo.isDefault" size="small" type="info" style="margin-left: 8px;">默认</el-tag>
@@ -22,6 +22,14 @@
                 <span>共 {{ folderInfo.itemCount || 0 }} 个作品</span>
               </div>
             </div>
+            <el-button
+              v-if="!folderInfo.isDefault"
+              type="danger"
+              @click="handleDeleteFolder"
+            >
+              <el-icon><Delete /></el-icon>
+              删除收藏夹
+            </el-button>
           </div>
         </template>
         <PostList 
@@ -34,13 +42,14 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onActivated, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import Header from '@/components/Header.vue'
 import PostList from '@/components/PostList.vue'
-import request from '@/utils/request'
-import { ArrowLeft } from '@element-plus/icons-vue'
+import { favoriteApi } from '@/api/favorite'
+import { ArrowLeft, Delete } from '@element-plus/icons-vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -55,7 +64,7 @@ const folderInfo = ref({
 
 const loadFolderInfo = async () => {
   try {
-    const folders = await request.get('/favorites/folders')
+    const folders = await favoriteApi.getFolders()
     const folder = folders.find(f => f.id === Number(folderId.value))
     if (folder) {
       folderInfo.value = folder
@@ -65,11 +74,61 @@ const loadFolderInfo = async () => {
   }
 }
 
+// 删除收藏夹
+const handleDeleteFolder = async () => {
+  try {
+    await ElMessageBox.confirm(
+      `确定要删除收藏夹"${folderInfo.value.name}"吗？删除后该收藏夹中的所有作品将被移除，此操作不可恢复！`,
+      '警告',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+    
+    try {
+      await favoriteApi.deleteFolder(folderId.value)
+      // 触发收藏变化事件，通知其他页面刷新
+      window.dispatchEvent(new CustomEvent('favorite-changed'))
+      ElMessage.success('删除成功')
+      // 跳转到我的收藏页面
+      router.push('/favorites')
+    } catch (error) {
+      console.error('删除收藏夹失败:', error)
+      ElMessage.error(error.message || '删除失败，请重试')
+    }
+  } catch {
+    // 用户取消删除
+  }
+}
+
+// 监听收藏变化事件
+const handleFavoriteChange = () => {
+  if (folderId.value && userStore.token) {
+    loadFolderInfo()
+  }
+}
+
 onMounted(() => {
   folderId.value = route.params.folderId
   if (folderId.value && userStore.token) {
     loadFolderInfo()
   }
+  // 监听收藏变化事件
+  window.addEventListener('favorite-changed', handleFavoriteChange)
+})
+
+// 页面激活时刷新（从其他页面返回时）
+onActivated(() => {
+  if (folderId.value && userStore.token) {
+    loadFolderInfo()
+  }
+})
+
+// 组件卸载时移除事件监听
+onUnmounted(() => {
+  window.removeEventListener('favorite-changed', handleFavoriteChange)
 })
 </script>
 

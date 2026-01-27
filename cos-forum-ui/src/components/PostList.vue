@@ -24,18 +24,65 @@
             @click="router.push(`/posts/${post.id}`)"
           >
             <div class="post-image">
+              <div v-if="!post.cover && (!post.images || post.images.length === 0)" class="image-slot">
+                <el-icon class="placeholder-icon"><Picture /></el-icon>
+                <span class="placeholder-text">暂无图片</span>
+              </div>
               <el-image
+                v-else
                 :src="post.cover || (post.images && post.images[0])"
                 fit="cover"
                 :lazy="true"
               >
                 <template #error>
-                  <div class="image-slot">暂无图片</div>
+                  <div class="image-slot">
+                    <el-icon class="placeholder-icon"><Picture /></el-icon>
+                    <span class="placeholder-text">暂无图片</span>
+                  </div>
                 </template>
               </el-image>
             </div>
             <div class="post-info">
-              <h3 class="post-title">{{ post.title }}</h3>
+              <div class="post-title-row">
+                <h3 class="post-title">{{ post.title }}</h3>
+                <div v-if="isModerator" class="moderator-actions" @click.stop>
+                  <el-dropdown trigger="click" @command="handleModeratorAction">
+                    <el-button type="text" size="small" circle>
+                      <el-icon><MoreFilled /></el-icon>
+                    </el-button>
+                    <template #dropdown>
+                      <el-dropdown-menu>
+                        <el-dropdown-item 
+                          :command="{ action: post.isPinned ? 'unpin' : 'pin', postId: post.id }"
+                        >
+                          {{ post.isPinned ? '取消置顶' : '置顶' }}
+                        </el-dropdown-item>
+                        <el-dropdown-item 
+                          :command="{ action: post.isFeatured ? 'unfeature' : 'feature', postId: post.id }"
+                        >
+                          {{ post.isFeatured ? '取消精华' : '设为精华' }}
+                        </el-dropdown-item>
+                      </el-dropdown-menu>
+                    </template>
+                  </el-dropdown>
+                </div>
+              </div>
+              <div class="post-tags">
+                <el-tag v-if="post.isPinned" type="danger" size="small" style="margin-right: 4px;">
+                  <el-icon><Top /></el-icon> 置顶
+                </el-tag>
+                <el-tag v-if="post.isFeatured" type="warning" size="small" style="margin-right: 4px;">
+                  <el-icon><Star /></el-icon> 精华
+                </el-tag>
+                <!-- 显示审核状态（仅在自己的作品列表中显示） -->
+                <el-tag 
+                  v-if="isOwnPost(post) && post.auditStatus !== undefined" 
+                  :type="getAuditStatusType(post.auditStatus)" 
+                  size="small"
+                >
+                  {{ getAuditStatusText(post.auditStatus) }}
+                </el-tag>
+              </div>
               <div class="post-meta">
                 <el-avatar 
                   :src="post.authorAvatar" 
@@ -86,14 +133,84 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { useUserStore } from '@/stores/user'
 import { postApi } from '@/api/post'
-import { View, Goods, ArrowRight } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
+import { View, Goods, ArrowRight, Picture, Top, Star, MoreFilled } from '@element-plus/icons-vue'
 
 const router = useRouter()
+const userStore = useUserStore()
+
+// 检查是否为版主或管理员
+const isModerator = computed(() => {
+  const userInfo = userStore.userInfo
+  if (!userInfo) return false
+  
+  // 检查roles字段是否包含ADMIN或MODERATOR角色
+  if (userInfo.roles && Array.isArray(userInfo.roles)) {
+    return userInfo.roles.includes('ADMIN') || userInfo.roles.includes('MODERATOR')
+  }
+  
+  return false
+})
 
 const goToUserProfile = (authorId) => {
   if (authorId) {
     router.push(`/user/${authorId}`)
+  }
+}
+
+// 判断是否为自己的作品
+const isOwnPost = (post) => {
+  return userStore.userInfo && post.authorId === userStore.userInfo.id
+}
+
+// 获取审核状态文本
+const getAuditStatusText = (auditStatus) => {
+  const statusMap = {
+    0: '审核中',
+    1: '已通过',
+    2: '已驳回'
+  }
+  return statusMap[auditStatus] || ''
+}
+
+// 获取审核状态标签类型
+const getAuditStatusType = (auditStatus) => {
+  const typeMap = {
+    0: 'warning', // 审核中 - 黄色
+    1: 'success', // 已通过 - 绿色
+    2: 'danger'  // 已驳回 - 红色
+  }
+  return typeMap[auditStatus] || ''
+}
+
+// 处理版主操作
+const handleModeratorAction = async ({ action, postId }) => {
+  try {
+    switch (action) {
+      case 'pin':
+        await postApi.pinPost(postId)
+        ElMessage.success('置顶成功')
+        break
+      case 'unpin':
+        await postApi.unpinPost(postId)
+        ElMessage.success('取消置顶成功')
+        break
+      case 'feature':
+        await postApi.featurePost(postId)
+        ElMessage.success('设为精华成功')
+        break
+      case 'unfeature':
+        await postApi.unfeaturePost(postId)
+        ElMessage.success('取消精华成功')
+        break
+    }
+    // 重新加载作品列表
+    loadPosts()
+  } catch (error) {
+    console.error('操作失败:', error)
+    ElMessage.error(error.message || '操作失败，请重试')
   }
 }
 
@@ -129,13 +246,18 @@ const props = defineProps({
   folderDetailUrl: {
     type: String,
     default: null
+  },
+  section: {
+    type: String,
+    default: null
   }
 })
 
 const loading = ref(true)
 const posts = ref([])
 const currentPage = ref(1)
-const pageSize = ref(12)
+// 如果 queryParams 中有 pageSize，使用它；否则默认 12
+const pageSize = ref(props.queryParams?.pageSize || 12)
 const total = ref(0)
 const showAll = ref(false)
 
@@ -165,9 +287,11 @@ const loadPosts = async () => {
       response = await postApi.getFavorites(currentPage.value, pageSize.value)
     } else {
       // 否则调用普通查询API
+      // 如果 queryParams 中有 pageSize，优先使用它
+      const effectivePageSize = props.queryParams?.pageSize || pageSize.value
       const params = {
         page: currentPage.value,
-        pageSize: pageSize.value,
+        pageSize: effectivePageSize,
         ...props.queryParams
       }
       
@@ -192,6 +316,10 @@ const loadPosts = async () => {
       
       if (props.authorId) {
         params.authorId = props.authorId
+      }
+      
+      if (props.section) {
+        params.section = props.section
       }
       
       response = await postApi.getPosts(params)
@@ -231,6 +359,12 @@ watch(() => props.folderId, () => {
 watch(() => props.previewLimit, () => {
   showAll.value = false
 })
+
+watch(() => props.section, () => {
+  currentPage.value = 1
+  showAll.value = false
+  loadPosts()
+}, { immediate: false })
 
 const handlePageChange = () => {
   loadPosts()
@@ -289,25 +423,54 @@ onMounted(() => {
 
 .image-slot {
   display: flex;
+  flex-direction: column;
   justify-content: center;
   align-items: center;
   width: 100%;
   height: 100%;
-  background: #f5f7fa;
-  color: #909399;
+  background: linear-gradient(135deg, #f5f7fa 0%, #e8ecf0 100%);
+  color: #c0c4cc;
+  gap: 8px;
+}
+
+.placeholder-icon {
+  font-size: 48px;
+  opacity: 0.6;
+}
+
+.placeholder-text {
+  font-size: 14px;
+  opacity: 0.8;
 }
 
 .post-info {
   padding: 12px;
 }
 
+.post-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  gap: 8px;
+}
+
 .post-title {
   font-size: 16px;
   font-weight: 500;
-  margin-bottom: 8px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  flex: 1;
+  margin: 0;
+}
+
+.moderator-actions {
+  flex-shrink: 0;
+}
+
+.post-tags {
+  margin-bottom: 8px;
 }
 
 .post-meta {
