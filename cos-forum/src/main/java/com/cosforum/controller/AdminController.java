@@ -93,7 +93,21 @@ public class AdminController {
     }
 
     /**
-     * 删除违规作品
+     * 恢复下架的作品
+     */
+    @PostMapping("/posts/{postId}/restore")
+    public ApiResponse<Void> restorePost(
+            @PathVariable Long postId,
+            Authentication authentication) {
+        User admin = getUserFromAuth(authentication);
+        adminService.restorePost(postId);
+        
+        // 记录操作日志已在service中完成
+        return ApiResponse.success(null);
+    }
+
+    /**
+     * 删除违规作品（物理删除）
      */
     @DeleteMapping("/posts/{postId}")
     public ApiResponse<Void> deleteViolationPost(
@@ -102,9 +116,7 @@ public class AdminController {
         User admin = getUserFromAuth(authentication);
         adminService.deleteViolationPost(postId);
         
-        // 记录操作日志
-        opLogUtil.log(admin.getId(), "admin:delete_violation_post", "postId", postId);
-        
+        // 记录操作日志已在service中完成
         return ApiResponse.success(null);
     }
 
@@ -117,14 +129,9 @@ public class AdminController {
             @RequestParam(required = false) String reason,
             Authentication authentication) {
         User admin = getUserFromAuth(authentication);
-        adminService.banUser(userId, reason);
+        adminService.banUser(userId, reason, admin.getId());
         
-        // 记录操作日志
-        Map<String, Object> detail = new HashMap<>();
-        detail.put("targetUserId", userId);
-        detail.put("reason", reason);
-        opLogUtil.log(admin.getId(), "admin:ban_user", detail);
-        
+        // 记录操作日志已在service中完成（包括通知）
         return ApiResponse.success(null);
     }
 

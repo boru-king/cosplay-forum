@@ -24,6 +24,7 @@ import org.springframework.util.StringUtils;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -43,6 +44,7 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
     private final ObjectMapper objectMapper;
     private final SensitiveWordFilter sensitiveWordFilter;
     private final ImageWatermarkUtil imageWatermarkUtil;
+    private final PunishMapper punishMapper;
 
     @org.springframework.beans.factory.annotation.Value("${file.upload.path:./uploads}")
     private String uploadPath;
@@ -52,7 +54,8 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
                           FavoriteItemMapper favoriteItemMapper, TopicService topicService,
                           TopicPostMapper topicPostMapper, CommentMapper commentMapper,
                           PostMapper postMapper, ObjectMapper objectMapper,
-                          SensitiveWordFilter sensitiveWordFilter, ImageWatermarkUtil imageWatermarkUtil) {
+                          SensitiveWordFilter sensitiveWordFilter, ImageWatermarkUtil imageWatermarkUtil,
+                          PunishMapper punishMapper) {
         this.userMapper = userMapper;
         this.tagService = tagService;
         this.tagMapper = tagMapper;
@@ -66,13 +69,52 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
         this.objectMapper = objectMapper;
         this.sensitiveWordFilter = sensitiveWordFilter;
         this.imageWatermarkUtil = imageWatermarkUtil;
+        this.punishMapper = punishMapper;
     }
 
     @Override
     @Transactional
     public Long createPost(Long authorId, PostCreateRequest request) {
-        Post post = new Post();
-        post.setAuthorId(authorId);
+        // 检查用户是否被禁言
+        if (isUserMuted(authorId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN.getCode(), "您已被禁言，无法发布作品");
+        }
+        
+        // 如果用户有草稿，更新草稿而不是创建新记录
+        Post existingDraft = this.getOne(
+                new LambdaQueryWrapper<Post>()
+                        .eq(Post::getAuthorId, authorId)
+                        .eq(Post::getStatus, 2)
+                        .orderByDesc(Post::getUpdatedAt)
+                        .last("LIMIT 1")
+        );
+        
+        Post post;
+        boolean isUpdate = false;
+        
+        if (existingDraft != null) {
+            // 更新现有草稿，将其转换为正式作品
+            post = existingDraft;
+            isUpdate = true;
+            // 删除旧的标签关联，稍后会重新关联
+            postTagMapper.delete(new LambdaQueryWrapper<PostTag>().eq(PostTag::getPostId, post.getId()));
+            // 保留草稿的统计数据（如果草稿有统计数据，不应该重置）
+            // 如果草稿的统计数据为null或0，则初始化为0
+            if (post.getViewCount() == null) post.setViewCount(0L);
+            if (post.getLikeCount() == null) post.setLikeCount(0L);
+            if (post.getFavCount() == null) post.setFavCount(0L);
+            if (post.getCommentCount() == null) post.setCommentCount(0L);
+            if (post.getHotScore() == null) post.setHotScore(0L);
+        } else {
+            // 创建新作品
+            post = new Post();
+            post.setAuthorId(authorId);
+            post.setViewCount(0L);
+            post.setLikeCount(0L);
+            post.setFavCount(0L);
+            post.setCommentCount(0L);
+            post.setHotScore(0L);
+        }
         
         // 敏感词过滤
         String filteredTitle = sensitiveWordFilter.filterSensitiveWords(request.getTitle());
@@ -89,13 +131,8 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
         post.setContent(filteredContent);
         post.setSection(request.getSection()); // 设置展区
         post.setWatermarkFlag(request.getWatermarkFlag() != null && request.getWatermarkFlag() ? 1 : 0);
-        post.setStatus(request.getStatus() != null ? request.getStatus() : 0);
+        post.setStatus(request.getStatus() != null ? request.getStatus() : 0); // 发布时status=0（正常状态）
         post.setAuditStatus(0); // 0待审核，需要管理员审核通过后才能发布
-        post.setViewCount(0L);
-        post.setLikeCount(0L);
-        post.setFavCount(0L);
-        post.setCommentCount(0L);
-        post.setHotScore(0L);
 
         // 处理图片列表
         if (request.getImages() != null && !request.getImages().isEmpty()) {
@@ -113,20 +150,31 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
 
         // 处理标签
         setPostTags(post, request.getRoleTags(), request.getSeriesTags(), request.getStyleTags());
-
-        this.save(post);
-
+        
+        if (isUpdate) {
+            // 更新现有草稿
+            this.updateById(post);
+        } else {
+            // 创建新作品
+            this.save(post);
+        }
+        
         // 关联标签
         linkTagsToPost(post.getId(), request.getRoleTags(), "role");
         linkTagsToPost(post.getId(), request.getSeriesTags(), "series");
         linkTagsToPost(post.getId(), request.getStyleTags(), "style");
-
+        
         return post.getId();
     }
 
     @Override
     @Transactional
     public void updatePost(Long postId, Long authorId, PostUpdateRequest request) {
+        // 检查用户是否被禁言
+        if (isUserMuted(authorId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN.getCode(), "您已被禁言，无法修改作品");
+        }
+        
         Post post = this.getById(postId);
         if (post == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND);
@@ -189,6 +237,11 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
     @Override
     @Transactional
     public void resubmitForAudit(Long postId, Long authorId) {
+        // 检查用户是否被禁言
+        if (isUserMuted(authorId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN.getCode(), "您已被禁言，无法重新提交审核");
+        }
+        
         Post post = this.getById(postId);
         if (post == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND);
@@ -266,6 +319,19 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
         }
     }
     
+    /**
+     * 检查用户是否被禁言
+     */
+    private boolean isUserMuted(Long userId) {
+        List<Punish> activeMutes = punishMapper.selectList(
+                new LambdaQueryWrapper<Punish>()
+                        .eq(Punish::getUserId, userId)
+                        .eq(Punish::getType, "mute")
+                        .and(w -> w.isNull(Punish::getEndAt)
+                                .or().gt(Punish::getEndAt, LocalDateTime.now())));
+        return !activeMutes.isEmpty();
+    }
+
     /**
      * 删除单个图片文件
      */
@@ -663,6 +729,114 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
         }
 
         return builder.build();
+    }
+
+    @Override
+    public PostResponse getUserDraft(Long userId) {
+        // 查询用户最新的草稿（status=2）
+        Post draft = this.getOne(
+                new LambdaQueryWrapper<Post>()
+                        .eq(Post::getAuthorId, userId)
+                        .eq(Post::getStatus, 2)
+                        .orderByDesc(Post::getUpdatedAt)
+                        .last("LIMIT 1")
+        );
+        
+        if (draft == null) {
+            return null;
+        }
+        
+        return buildPostResponse(draft, userId);
+    }
+
+    @Override
+    @Transactional
+    public Long saveOrUpdateDraft(Long authorId, PostCreateRequest request) {
+        // 检查用户是否被禁言
+        if (isUserMuted(authorId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN.getCode(), "您已被禁言，无法保存草稿");
+        }
+        
+        // 查找用户是否已有草稿
+        Post existingDraft = this.getOne(
+                new LambdaQueryWrapper<Post>()
+                        .eq(Post::getAuthorId, authorId)
+                        .eq(Post::getStatus, 2)
+                        .orderByDesc(Post::getUpdatedAt)
+                        .last("LIMIT 1")
+        );
+        
+        Post post;
+        if (existingDraft != null) {
+            // 更新现有草稿
+            post = existingDraft;
+        } else {
+            // 创建新草稿
+            post = new Post();
+            post.setAuthorId(authorId);
+            post.setViewCount(0L);
+            post.setLikeCount(0L);
+            post.setFavCount(0L);
+            post.setCommentCount(0L);
+            post.setHotScore(0L);
+        }
+        
+        // 敏感词过滤（草稿不强制过滤，但记录敏感词）
+        String filteredTitle = request.getTitle() != null ? 
+                sensitiveWordFilter.filterSensitiveWords(request.getTitle()) : null;
+        String filteredContent = request.getContent() != null ? 
+                sensitiveWordFilter.filterSensitiveWords(request.getContent()) : null;
+        
+        if (filteredTitle != null) {
+            post.setTitle(filteredTitle);
+        }
+        if (request.getCover() != null) {
+            post.setCover(request.getCover());
+        }
+        if (filteredContent != null) {
+            post.setContent(filteredContent);
+        }
+        if (request.getSection() != null) {
+            post.setSection(request.getSection());
+        }
+        if (request.getWatermarkFlag() != null) {
+            post.setWatermarkFlag(request.getWatermarkFlag() ? 1 : 0);
+        }
+        post.setStatus(2); // 草稿状态
+        post.setAuditStatus(0); // 草稿不需要审核
+        
+        // 处理图片列表
+        if (request.getImages() != null) {
+            try {
+                if (request.getImages().isEmpty()) {
+                    post.setImages(null);
+                } else {
+                    post.setImages(objectMapper.writeValueAsString(request.getImages()));
+                }
+            } catch (Exception e) {
+                throw new BusinessException(ErrorCode.SYSTEM_ERROR);
+            }
+        }
+        
+        // 处理标签
+        setPostTags(post, request.getRoleTags(), request.getSeriesTags(), request.getStyleTags());
+        
+        if (existingDraft != null) {
+            // 更新现有草稿
+            this.updateById(post);
+            // 删除旧的标签关联
+            postTagMapper.delete(new LambdaQueryWrapper<PostTag>().eq(PostTag::getPostId, post.getId()));
+        } else {
+            // 创建新草稿
+            this.save(post);
+        }
+        
+        // 重新关联标签
+        linkTagsToPost(post.getId(), request.getRoleTags(), "role");
+        linkTagsToPost(post.getId(), request.getSeriesTags(), "series");
+        linkTagsToPost(post.getId(), request.getStyleTags(), "style");
+        
+        return post.getId();
     }
 
     @Override

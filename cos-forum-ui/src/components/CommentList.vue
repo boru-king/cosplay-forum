@@ -61,6 +61,16 @@
               <el-button
                 text
                 size="small"
+                @click="handleLike(comment)"
+                v-if="userStore.token"
+                :type="comment.isLiked ? 'primary' : 'default'"
+              >
+                <el-icon><Goods /></el-icon>
+                {{ comment.likeCount || 0 }}
+              </el-button>
+              <el-button
+                text
+                size="small"
                 @click="handleReply(comment)"
                 v-if="userStore.token"
               >
@@ -86,39 +96,99 @@
             :key="reply.id"
             class="reply-item"
           >
-            <el-avatar :src="reply.avatar" :size="32">
-              {{ reply.nickname?.charAt(0) || reply.username?.charAt(0) }}
-            </el-avatar>
-            <div class="reply-content">
-              <div class="reply-header">
-                <span class="username">{{ reply.nickname || reply.username }}</span>
-                <span class="time">{{ formatTime(reply.createdAt) }}</span>
+            <div class="reply-content-wrapper">
+              <el-avatar :src="reply.avatar" :size="32">
+                {{ reply.nickname?.charAt(0) || reply.username?.charAt(0) }}
+              </el-avatar>
+              <div class="reply-content">
+                <div class="reply-header">
+                  <span class="username">{{ reply.nickname || reply.username }}</span>
+                  <span class="time">{{ formatTime(reply.createdAt) }}</span>
+                </div>
+                <div class="reply-text" v-html="formatCommentContent(reply.content)"></div>
+                <div class="reply-actions">
+                  <el-button
+                    text
+                    size="small"
+                    @click="handleLike(reply)"
+                    v-if="userStore.token"
+                    :type="reply.isLiked ? 'primary' : 'default'"
+                  >
+                    <el-icon><Goods /></el-icon>
+                    {{ reply.likeCount || 0 }}
+                  </el-button>
+                  <el-button
+                    text
+                    size="small"
+                    @click="handleReply(reply)"
+                    v-if="userStore.token"
+                  >
+                    回复
+                  </el-button>
+                  <el-button
+                    text
+                    size="small"
+                    type="danger"
+                    @click="handleDelete(reply)"
+                    v-if="userStore.userInfo?.id === reply.userId || userStore.userInfo?.id === postAuthorId"
+                  >
+                    删除
+                  </el-button>
+                </div>
               </div>
-              <div class="reply-text">{{ reply.content }}</div>
-              <div class="reply-actions">
-                <el-button
-                  text
+            </div>
+            
+            <!-- 对回复的回复表单 -->
+            <div v-if="replyTo === reply.id" class="reply-form">
+              <el-input
+                v-model="replyContent"
+                type="textarea"
+                :rows="2"
+                :placeholder="`回复 @${reply.nickname || reply.username}:`"
+                maxlength="1000"
+                show-word-limit
+                @input="handleReplyInput"
+              />
+              <div v-if="mentionedUsers.length > 0" class="mentioned-users">
+                <span style="color: #909399; font-size: 12px;">已@: </span>
+                <el-tag
+                  v-for="user in mentionedUsers"
+                  :key="user"
                   size="small"
-                  @click="handleReply(reply)"
-                  v-if="userStore.token"
+                  type="info"
+                  style="margin-right: 4px;"
                 >
-                  回复
-                </el-button>
-                <el-button
-                  text
-                  size="small"
-                  type="danger"
-                  @click="handleDelete(reply)"
-                  v-if="userStore.userInfo?.id === reply.userId || userStore.userInfo?.id === postAuthorId"
-                >
-                  删除
+                  @{{ user }}
+                </el-tag>
+              </div>
+              <div class="form-actions">
+                <el-button size="small" @click="handleCancelReply">取消</el-button>
+                <el-button size="small" type="primary" @click="handleSubmitReply(reply)" :loading="loading">
+                  发布回复
                 </el-button>
               </div>
             </div>
+            
+            <!-- 递归显示对回复的回复 -->
+            <CommentReplies
+              v-if="reply.replies && reply.replies.length > 0"
+              :replies="reply.replies"
+              :reply-to="replyTo"
+              :reply-content="replyContent"
+              :mentioned-users="mentionedUsers"
+              :post-author-id="postAuthorId"
+              :loading="loading"
+              @reply="handleReply"
+              @submit-reply="handleSubmitReply"
+              @cancel-reply="handleCancelReply"
+              @delete="handleDelete"
+              @like="handleLike"
+              @update:reply-content="replyContent = $event; handleReplyInput()"
+            />
           </div>
         </div>
 
-        <!-- 回复表单 -->
+        <!-- 对顶级评论的回复表单 -->
         <div v-if="replyTo === comment.id" class="reply-form">
           <el-input
             v-model="replyContent"
@@ -127,7 +197,20 @@
             :placeholder="`回复 @${comment.nickname || comment.username}:`"
             maxlength="1000"
             show-word-limit
+            @input="handleReplyInput"
           />
+          <div v-if="mentionedUsers.length > 0" class="mentioned-users">
+            <span style="color: #909399; font-size: 12px;">已@: </span>
+            <el-tag
+              v-for="user in mentionedUsers"
+              :key="user"
+              size="small"
+              type="info"
+              style="margin-right: 4px;"
+            >
+              @{{ user }}
+            </el-tag>
+          </div>
           <div class="form-actions">
             <el-button size="small" @click="handleCancelReply">取消</el-button>
             <el-button size="small" type="primary" @click="handleSubmitReply(comment)" :loading="loading">
@@ -156,6 +239,8 @@ import { ref, watch } from 'vue'
 import { useUserStore } from '@/stores/user'
 import { commentApi } from '@/api/comment'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { Goods } from '@element-plus/icons-vue'
+import CommentReplies from './CommentReplies.vue'
 
 const props = defineProps({
   postId: {
@@ -200,7 +285,7 @@ const handleCommentInput = () => {
 }
 
 const handleReplyInput = () => {
-  // 回复输入框的@用户提示已在模板中使用extractMentions函数
+  mentionedUsers.value = extractMentions(replyContent.value)
 }
 
 const loadComments = async () => {
@@ -253,7 +338,7 @@ const handleCancelReply = () => {
   replyContent.value = ''
 }
 
-const handleSubmitReply = async (parentComment) => {
+const handleSubmitReply = async (targetComment) => {
   if (!replyContent.value.trim()) {
     ElMessage.warning('请输入回复内容')
     return
@@ -263,17 +348,34 @@ const handleSubmitReply = async (parentComment) => {
   try {
     await commentApi.createComment({
       postId: props.postId,
-      parentId: parentComment.id,
+      parentId: targetComment.id, // 使用被点击的评论ID作为parentId，支持多层嵌套
       content: replyContent.value.trim()
     })
     ElMessage.success('回复发布成功')
     replyTo.value = null
     replyContent.value = ''
+    mentionedUsers.value = []
     loadComments()
   } catch (error) {
     console.error('发布回复失败:', error)
   } finally {
     loading.value = false
+  }
+}
+
+const handleLike = async (comment) => {
+  if (!userStore.token) {
+    ElMessage.warning('请先登录')
+    return
+  }
+  try {
+    // 无论评论来自哪一层，都调用API进行点赞
+    await commentApi.toggleLike(comment.id)
+    // 重新加载评论以获取最新数据（包括所有层级的回复）
+    loadComments()
+  } catch (error) {
+    console.error('点赞失败:', error)
+    ElMessage.error('操作失败，请重试')
   }
 }
 
@@ -332,6 +434,28 @@ const formatCommentContent = (content) => {
   if (!content) return ''
   // 将@用户名转换为高亮显示
   return content.replace(/@([\w\u4e00-\u9fa5]+)/g, '<span style="color: #409EFF; font-weight: 500;">@$1</span>')
+}
+
+// 格式化回复内容，第二层及后续层级添加"回复 @用户名"前缀
+// 第一层回复（parentId存在但parentId === rootId）不添加前缀
+const formatReplyContent = (reply) => {
+  if (!reply) return ''
+  let content = reply.content || ''
+  
+  // 判断是否为第一层回复：parentId存在且parentId === rootId
+  const isFirstLevelReply = reply.parentId && reply.rootId && reply.parentId === reply.rootId
+  
+  // 只有第二层及后续层级的回复才添加"回复 @用户名"前缀
+  if (!isFirstLevelReply && reply.parentId && reply.parentNickname) {
+    const parentName = reply.parentNickname || reply.parentUsername || '用户'
+    content = `<span style="color: #909399;">回复 <span style="color: #409EFF; font-weight: 500;">@${parentName}</span>: </span>${content}`
+  } else if (!isFirstLevelReply && reply.parentId && reply.parentUsername) {
+    const parentName = reply.parentUsername
+    content = `<span style="color: #909399;">回复 <span style="color: #409EFF; font-weight: 500;">@${parentName}</span>: </span>${content}`
+  }
+  
+  // 高亮@用户
+  return formatCommentContent(content)
 }
 
 const emit = defineEmits(['comment-added', 'comment-deleted'])
@@ -442,8 +566,14 @@ watch(() => props.postId, () => {
 
 .reply-item {
   display: flex;
+  flex-direction: column;
   gap: 10px;
   margin-bottom: 12px;
+}
+
+.reply-item > .reply-content-wrapper {
+  display: flex;
+  gap: 10px;
 }
 
 .reply-content {
@@ -471,6 +601,11 @@ watch(() => props.postId, () => {
   padding: 12px;
   background: #f9f9f9;
   border-radius: 4px;
+}
+
+.mentioned-users {
+  margin-top: 8px;
+  margin-bottom: 8px;
 }
 
 .pagination {

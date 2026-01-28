@@ -28,7 +28,12 @@ export const adminApi = {
     })
   },
 
-  // 删除违规作品
+  // 恢复下架的作品
+  restorePost(postId) {
+    return request.post(`/admin/posts/${postId}/restore`)
+  },
+
+  // 删除违规作品（物理删除）
   deleteViolationPost(postId) {
     return request.delete(`/admin/posts/${postId}`)
   },

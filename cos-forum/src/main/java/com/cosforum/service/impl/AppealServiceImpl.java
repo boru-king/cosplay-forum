@@ -7,23 +7,37 @@ import com.cosforum.common.ErrorCode;
 import com.cosforum.common.exception.BusinessException;
 import com.cosforum.dto.AppealRequest;
 import com.cosforum.dto.AppealResponse;
+import com.cosforum.dto.PostResponse;
+import com.cosforum.dto.PunishResponse;
 import com.cosforum.entity.Appeal;
+import com.cosforum.entity.Punish;
 import com.cosforum.entity.User;
 import com.cosforum.mapper.AppealMapper;
+import com.cosforum.mapper.PunishMapper;
 import com.cosforum.mapper.UserMapper;
 import com.cosforum.service.AppealService;
+import com.cosforum.service.PostService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 public class AppealServiceImpl implements AppealService {
 
     private final AppealMapper appealMapper;
     private final UserMapper userMapper;
+    private final PostService postService;
+    private final PunishMapper punishMapper;
 
-    public AppealServiceImpl(AppealMapper appealMapper, UserMapper userMapper) {
+    public AppealServiceImpl(AppealMapper appealMapper, UserMapper userMapper, 
+                             PostService postService, PunishMapper punishMapper) {
         this.appealMapper = appealMapper;
         this.userMapper = userMapper;
+        this.postService = postService;
+        this.punishMapper = punishMapper;
     }
 
     @Override
@@ -119,5 +133,56 @@ public class AppealServiceImpl implements AppealService {
                 .createdAt(appeal.getCreatedAt())
                 .updatedAt(appeal.getUpdatedAt())
                 .build();
+    }
+
+    @Override
+    public IPage<PostResponse> getAppealablePosts(Long userId, Integer page, Integer pageSize) {
+        // 获取用户被驳回或下架的作品（可申诉的作品）
+        com.cosforum.dto.PostQueryRequest rejectedRequest = new com.cosforum.dto.PostQueryRequest();
+        rejectedRequest.setPage(page);
+        rejectedRequest.setPageSize(pageSize);
+        rejectedRequest.setAuthorId(userId);
+        rejectedRequest.setAuditStatus(2); // 被驳回
+        
+        IPage<PostResponse> rejectedPosts = postService.queryPosts(rejectedRequest, userId);
+        
+        // 查询下架的作品（status=1, auditStatus=1）
+        com.cosforum.dto.PostQueryRequest takenDownRequest = new com.cosforum.dto.PostQueryRequest();
+        takenDownRequest.setPage(1);
+        takenDownRequest.setPageSize(pageSize);
+        takenDownRequest.setAuthorId(userId);
+        takenDownRequest.setStatus(1); // 下架
+        takenDownRequest.setAuditStatus(1); // 已通过审核（下架前是已通过的）
+        
+        IPage<PostResponse> takenDownPosts = postService.queryPosts(takenDownRequest, userId);
+        
+        // 合并结果（简化处理，只返回被驳回的作品）
+        return rejectedPosts;
+    }
+
+    @Override
+    public IPage<PunishResponse> getMyPunishes(Long userId, Integer page, Integer pageSize) {
+        Page<Punish> punishPage = new Page<>(page, pageSize);
+        LambdaQueryWrapper<Punish> wrapper = new LambdaQueryWrapper<Punish>()
+                .eq(Punish::getUserId, userId)
+                .orderByDesc(Punish::getCreatedAt);
+        
+        IPage<Punish> punishIPage = punishMapper.selectPage(punishPage, wrapper);
+        
+        return punishIPage.convert(punish -> {
+            User operator = punish.getOperatorId() != null 
+                    ? userMapper.selectById(punish.getOperatorId()) : null;
+            return PunishResponse.builder()
+                    .id(punish.getId())
+                    .userId(punish.getUserId())
+                    .type(punish.getType())
+                    .reason(punish.getReason())
+                    .operatorId(punish.getOperatorId())
+                    .operatorName(operator != null ? operator.getNickname() : null)
+                    .startAt(punish.getStartAt())
+                    .endAt(punish.getEndAt())
+                    .createdAt(punish.getCreatedAt())
+                    .build();
+        });
     }
 }

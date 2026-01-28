@@ -30,19 +30,24 @@ public interface AdminService {
     IPage<PostResponse> getPublishedPosts(PostQueryRequest request);
 
     /**
-     * 下架违规作品（将status设置为1）
+     * 下架违规作品（将status设置为1，保持审核状态为通过，可恢复）
      */
     void takeDownPost(Long postId, String reason);
 
     /**
-     * 删除违规作品（管理员删除）
+     * 恢复下架的作品（将status设置为0）
+     */
+    void restorePost(Long postId);
+
+    /**
+     * 删除违规作品（物理删除，不可恢复）
      */
     void deleteViolationPost(Long postId);
 
     /**
      * 封禁用户
      */
-    void banUser(Long userId, String reason);
+    void banUser(Long userId, String reason, Long operatorId);
 
     /**
      * 解封用户

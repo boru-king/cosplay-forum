@@ -14,5 +14,10 @@ export const commentApi = {
   // 删除评论
   deleteComment(commentId) {
     return request.delete(`/comments/${commentId}`)
+  },
+
+  // 点赞/取消点赞评论
+  toggleLike(commentId) {
+    return request.post(`/interactions/comments/${commentId}/like`)
   }
 }

@@ -96,6 +96,26 @@ public class NotifyServiceImpl implements NotifyService {
                 return "作品审核通过";
             case "post_audit_reject":
                 return "作品审核驳回";
+            case "post_take_down":
+                return "作品下架";
+            case "post_restore":
+                return "作品恢复";
+            case "post_delete":
+                return "作品删除";
+            case "user_warn":
+                return "用户警告";
+            case "user_mute":
+                return "用户禁言";
+            case "user_unmute":
+                return "解除禁言";
+            case "user_ban":
+                return "账号封禁";
+            case "user_unban":
+                return "账号解封";
+            case "appeal_approve":
+                return "申诉通过";
+            case "appeal_reject":
+                return "申诉驳回";
             case "comment":
                 return "评论";
             case "reply":

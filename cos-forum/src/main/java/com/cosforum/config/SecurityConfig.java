@@ -59,6 +59,7 @@ public class SecurityConfig {
                                 "/api/auth/**",
                                 "/api/tags/**",
                                 "/api/upload",
+                                "/api/appeals/account",  // 账号申诉（无需登录）
                                 "/api/test/**",  // 测试工具（仅开发环境）
                                 "/uploads/**",
                                 "/v3/api-docs/**",

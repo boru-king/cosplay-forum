@@ -3,6 +3,8 @@ package com.cosforum.controller;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.cosforum.common.ApiResponse;
+import com.cosforum.common.ErrorCode;
+import com.cosforum.common.exception.BusinessException;
 import com.cosforum.dto.PostCreateRequest;
 import com.cosforum.dto.PostQueryRequest;
 import com.cosforum.dto.PostResponse;
@@ -74,7 +76,16 @@ public class PostController {
     public ApiResponse<PostResponse> getPost(
             @PathVariable Long postId,
             Authentication authentication) {
-        Long currentUserId = authentication != null ? getUserFromAuth(authentication).getId() : null;
+        Long currentUserId = null;
+        if (authentication != null) {
+            try {
+                User user = getUserFromAuth(authentication);
+                currentUserId = user != null ? user.getId() : null;
+            } catch (Exception e) {
+                // 如果获取用户失败，继续以游客身份访问
+                currentUserId = null;
+            }
+        }
         PostResponse post = postService.getPostById(postId, currentUserId);
         // 增加浏览量
         if (currentUserId == null || !post.getAuthorId().equals(currentUserId)) {
@@ -87,7 +98,16 @@ public class PostController {
     public ApiResponse<IPage<PostResponse>> queryPosts(
             PostQueryRequest request,
             Authentication authentication) {
-        Long currentUserId = authentication != null ? getUserFromAuth(authentication).getId() : null;
+        Long currentUserId = null;
+        if (authentication != null) {
+            try {
+                User user = getUserFromAuth(authentication);
+                currentUserId = user != null ? user.getId() : null;
+            } catch (Exception e) {
+                // 如果获取用户失败，继续以游客身份访问
+                currentUserId = null;
+            }
+        }
         
         // 记录搜索历史（如果有关键词）
         if (request.getKeyword() != null && !request.getKeyword().trim().isEmpty()) {
@@ -195,7 +215,32 @@ public class PostController {
         return ApiResponse.success(posts);
     }
 
+    /**
+     * 获取用户的草稿
+     */
+    @GetMapping("/draft")
+    public ApiResponse<PostResponse> getUserDraft(Authentication authentication) {
+        User user = getUserFromAuth(authentication);
+        PostResponse draft = postService.getUserDraft(user.getId());
+        return ApiResponse.success(draft);
+    }
+
+    /**
+     * 保存或更新草稿
+     */
+    @PostMapping("/draft")
+    public ApiResponse<Long> saveOrUpdateDraft(
+            Authentication authentication,
+            @Valid @RequestBody PostCreateRequest request) {
+        User user = getUserFromAuth(authentication);
+        Long draftId = postService.saveOrUpdateDraft(user.getId(), request);
+        return ApiResponse.success(draftId);
+    }
+
     private User getUserFromAuth(Authentication authentication) {
+        if (authentication == null) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        }
         String username = authentication.getName();
         return userMapper.selectOne(
                 new LambdaQueryWrapper<User>()

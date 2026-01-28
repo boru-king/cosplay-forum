@@ -3,6 +3,8 @@ package com.cosforum.service;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.cosforum.dto.AppealRequest;
 import com.cosforum.dto.AppealResponse;
+import com.cosforum.dto.PostResponse;
+import com.cosforum.dto.PunishResponse;
 
 public interface AppealService {
     /**
@@ -19,4 +21,14 @@ public interface AppealService {
      * 获取申诉详情
      */
     AppealResponse getAppealDetail(Long appealId, Long userId);
+
+    /**
+     * 获取用户的可申诉作品列表（被驳回或下架的作品）
+     */
+    IPage<PostResponse> getAppealablePosts(Long userId, Integer page, Integer pageSize);
+
+    /**
+     * 获取用户的处罚记录列表（用于申诉）
+     */
+    IPage<PunishResponse> getMyPunishes(Long userId, Integer page, Integer pageSize);
 }

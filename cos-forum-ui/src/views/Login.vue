@@ -22,6 +22,11 @@
               还没有账号？<el-link type="primary" @click="$router.push('/register')">立即注册</el-link>
             </div>
           </el-form-item>
+          <el-form-item>
+            <div class="appeal-link">
+              <el-link type="warning" @click="$router.push('/appeals/account')">账号被封禁？点击申诉</el-link>
+            </div>
+          </el-form-item>
         </el-form>
       </el-card>
     </div>
@@ -60,6 +65,17 @@ const handleLogin = async () => {
     router.push(redirect)
   } catch (error) {
     console.error('登录失败:', error)
+    const errorMessage = error.response?.data?.message || error.message || '登录失败，请检查账号和密码'
+    
+    // 如果账号被封禁，提示用户申诉
+    if (errorMessage.includes('封禁') || errorMessage.includes('禁用') || errorMessage.includes('disabled')) {
+      ElMessage.error({
+        message: errorMessage + '，如有异议，请点击下方"账号被封禁？点击申诉"进行申诉',
+        duration: 5000
+      })
+    } else {
+      ElMessage.error(errorMessage)
+    }
   } finally {
     loading.value = false
   }
@@ -95,5 +111,11 @@ const handleLogin = async () => {
 .register-link {
   text-align: center;
   width: 100%;
+}
+
+.appeal-link {
+  text-align: center;
+  width: 100%;
+  margin-top: 10px;
 }
 </style>

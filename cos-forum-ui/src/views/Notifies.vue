@@ -56,6 +56,15 @@
               >
                 查看评论
               </el-button>
+              <el-button
+                v-if="canAppeal(row)"
+                type="warning"
+                text
+                size="small"
+                @click="handleAppeal(row)"
+              >
+                申诉
+              </el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -166,6 +175,44 @@ const markAllAsRead = async () => {
 
 const viewPost = (postId) => {
   router.push(`/posts/${postId}`)
+}
+
+const canAppeal = (notify) => {
+  // 可以申诉的通知类型：作品审核驳回、作品下架、作品删除、用户警告、用户禁言、用户封禁
+  return ['post_audit_reject', 'post_take_down', 'post_delete', 'user_warn', 'user_mute', 'user_ban'].includes(notify.type)
+}
+
+const handleAppeal = (notify) => {
+  // 根据通知类型自动填充申诉表单
+  let query = {}
+  
+  if (notify.type === 'post_audit_reject' || notify.type === 'post_take_down' || notify.type === 'post_delete') {
+    // 作品相关申诉
+    query = {
+      type: 'content',
+      targetType: 'post',
+      targetId: notify.refId
+    }
+  } else if (notify.type === 'user_warn' || notify.type === 'user_mute') {
+    // 处罚相关申诉
+    query = {
+      type: 'punish',
+      targetType: 'punish',
+      targetId: notify.refId // 这里应该是处罚ID
+    }
+  } else if (notify.type === 'user_ban') {
+    // 账号封禁申诉
+    query = {
+      type: 'account',
+      targetType: 'account',
+      targetId: notify.refId // 这里应该是处罚ID（封禁记录ID）
+    }
+  }
+  
+  router.push({
+    path: '/appeals/create',
+    query: query
+  })
 }
 
 const formatTime = (time) => {

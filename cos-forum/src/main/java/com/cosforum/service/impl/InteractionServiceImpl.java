@@ -1,9 +1,13 @@
 package com.cosforum.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.cosforum.entity.Comment;
+import com.cosforum.entity.CommentLike;
 import com.cosforum.entity.FavoriteItem;
 import com.cosforum.entity.Post;
 import com.cosforum.entity.PostLike;
+import com.cosforum.mapper.CommentLikeMapper;
+import com.cosforum.mapper.CommentMapper;
 import com.cosforum.mapper.FavoriteItemMapper;
 import com.cosforum.mapper.PostLikeMapper;
 import com.cosforum.mapper.PostMapper;
@@ -17,13 +21,19 @@ import java.util.List;
 public class InteractionServiceImpl implements InteractionService {
 
     private final PostLikeMapper postLikeMapper;
+    private final CommentLikeMapper commentLikeMapper;
+    private final CommentMapper commentMapper;
     private final FavoriteItemMapper favoriteItemMapper;
     private final PostMapper postMapper;
 
     public InteractionServiceImpl(PostLikeMapper postLikeMapper,
+                                  CommentLikeMapper commentLikeMapper,
+                                  CommentMapper commentMapper,
                                   FavoriteItemMapper favoriteItemMapper,
                                   PostMapper postMapper) {
         this.postLikeMapper = postLikeMapper;
+        this.commentLikeMapper = commentLikeMapper;
+        this.commentMapper = commentMapper;
         this.favoriteItemMapper = favoriteItemMapper;
         this.postMapper = postMapper;
     }
@@ -54,6 +64,34 @@ public class InteractionServiceImpl implements InteractionService {
             post.setLikeCount(post.getLikeCount() + 1);
         }
         postMapper.updateById(post);
+    }
+
+    @Override
+    @Transactional
+    public void toggleCommentLike(Long commentId, Long userId) {
+        CommentLike existing = commentLikeMapper.selectOne(
+                new LambdaQueryWrapper<CommentLike>()
+                        .eq(CommentLike::getCommentId, commentId)
+                        .eq(CommentLike::getUserId, userId));
+
+        Comment comment = commentMapper.selectById(commentId);
+        if (comment == null) {
+            return;
+        }
+
+        if (existing != null) {
+            // 取消点赞
+            commentLikeMapper.deleteById(existing);
+            comment.setLikeCount(Math.max(0, comment.getLikeCount() - 1));
+        } else {
+            // 添加点赞
+            CommentLike commentLike = new CommentLike();
+            commentLike.setCommentId(commentId);
+            commentLike.setUserId(userId);
+            commentLikeMapper.insert(commentLike);
+            comment.setLikeCount(comment.getLikeCount() + 1);
+        }
+        commentMapper.updateById(comment);
     }
 
     @Override

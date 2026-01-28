@@ -6,6 +6,10 @@
         <template #header>
           <div class="page-header">
             <h2>我的收藏</h2>
+            <el-button type="primary" @click="showCreateFolderDialog = true">
+              <el-icon><Plus /></el-icon>
+              创建收藏夹
+            </el-button>
           </div>
         </template>
         <div v-if="loadingFolders" class="loading-container">
@@ -56,6 +60,46 @@
         </div>
       </el-card>
     </div>
+
+    <!-- 创建收藏夹对话框 -->
+    <el-dialog
+      v-model="showCreateFolderDialog"
+      title="创建收藏夹"
+      width="500px"
+      @closed="resetFolderForm"
+    >
+      <el-form
+        ref="folderFormRef"
+        :model="newFolderForm"
+        :rules="folderFormRules"
+        label-width="80px"
+      >
+        <el-form-item label="名称" prop="name">
+          <el-input
+            v-model="newFolderForm.name"
+            placeholder="请输入收藏夹名称"
+            maxlength="100"
+            show-word-limit
+          />
+        </el-form-item>
+        <el-form-item label="描述" prop="description">
+          <el-input
+            v-model="newFolderForm.description"
+            type="textarea"
+            :rows="3"
+            placeholder="请输入收藏夹描述（可选）"
+            maxlength="255"
+            show-word-limit
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showCreateFolderDialog = false">取消</el-button>
+        <el-button type="primary" @click="handleCreateFolder" :loading="creatingFolder">
+          创建
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -64,7 +108,7 @@ import { ref, onMounted, onActivated, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Delete } from '@element-plus/icons-vue'
+import { Delete, Plus } from '@element-plus/icons-vue'
 import Header from '@/components/Header.vue'
 import PostList from '@/components/PostList.vue'
 import { favoriteApi } from '@/api/favorite'
@@ -73,6 +117,24 @@ const router = useRouter()
 const userStore = useUserStore()
 const favoriteFolders = ref([])
 const loadingFolders = ref(false)
+const showCreateFolderDialog = ref(false)
+const creatingFolder = ref(false)
+const folderFormRef = ref(null)
+
+const newFolderForm = ref({
+  name: '',
+  description: ''
+})
+
+const folderFormRules = {
+  name: [
+    { required: true, message: '请输入收藏夹名称', trigger: 'blur' },
+    { max: 100, message: '收藏夹名称长度不能超过100个字符', trigger: 'blur' }
+  ],
+  description: [
+    { max: 255, message: '描述长度不能超过255个字符', trigger: 'blur' }
+  ]
+}
 
 // 跳转到收藏夹详情页
 const goToFolderDetail = (folderId) => {
@@ -141,6 +203,45 @@ onActivated(() => {
     loadFavoriteFolders()
   }
 })
+
+// 创建收藏夹
+const handleCreateFolder = async () => {
+  if (!folderFormRef.value) return
+  
+  try {
+    await folderFormRef.value.validate()
+    creatingFolder.value = true
+    await favoriteApi.createFolder({
+      name: newFolderForm.value.name,
+      description: newFolderForm.value.description || null
+    })
+    ElMessage.success('收藏夹创建成功')
+    showCreateFolderDialog.value = false
+    resetFolderForm()
+    // 重新加载收藏夹列表
+    await loadFavoriteFolders()
+    // 触发收藏变化事件，通知其他页面刷新
+    window.dispatchEvent(new CustomEvent('favorite-changed'))
+  } catch (error) {
+    console.error('创建收藏夹失败:', error)
+    if (error.message && !error.message.includes('验证')) {
+      ElMessage.error(error.message || '创建收藏夹失败，请重试')
+    }
+  } finally {
+    creatingFolder.value = false
+  }
+}
+
+// 重置表单
+const resetFolderForm = () => {
+  newFolderForm.value = {
+    name: '',
+    description: ''
+  }
+  if (folderFormRef.value) {
+    folderFormRef.value.clearValidate()
+  }
+}
 
 // 组件卸载时移除事件监听
 onUnmounted(() => {

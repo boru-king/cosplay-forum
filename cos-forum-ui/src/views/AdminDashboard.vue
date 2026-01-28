@@ -174,7 +174,7 @@
               <el-card>
                 <template #header>
                   <div class="card-header">
-                    <h2>已发布作品（违规下架）</h2>
+                    <h2>已发布作品</h2>
                     <div>
                       <el-input
                         v-model="publishedSearchKeyword"
@@ -199,18 +199,37 @@
                   <el-table-column prop="authorName" label="作者" width="120" />
                   <el-table-column prop="viewCount" label="浏览量" width="100" />
                   <el-table-column prop="likeCount" label="点赞数" width="100" />
+                  <el-table-column prop="status" label="状态" width="100">
+                    <template #default="{ row }">
+                      <el-tag v-if="row.status === 1" type="warning" size="small">已下架</el-tag>
+                      <el-tag v-else type="success" size="small">正常</el-tag>
+                    </template>
+                  </el-table-column>
                   <el-table-column prop="createdAt" label="发布时间" width="180">
                     <template #default="{ row }">
                       {{ formatTime(row.createdAt) }}
                     </template>
                   </el-table-column>
-                  <el-table-column label="操作" width="200" fixed="right">
+                  <el-table-column label="操作" width="280" fixed="right">
                     <template #default="{ row }">
                       <el-button type="info" size="small" @click="handleViewPost(row)">
                         查看
                       </el-button>
-                      <el-button type="warning" size="small" @click="handleTakeDown(row)">
+                      <el-button 
+                        v-if="row.status === 0"
+                        type="warning" 
+                        size="small" 
+                        @click="handleTakeDown(row)"
+                      >
                         下架
+                      </el-button>
+                      <el-button 
+                        v-if="row.status === 1"
+                        type="success" 
+                        size="small" 
+                        @click="handleRestore(row)"
+                      >
+                        恢复
                       </el-button>
                       <el-button type="danger" size="small" @click="handleDeletePublished(row)">
                         删除
@@ -853,9 +872,29 @@ const confirmTakeDown = async () => {
   }
 }
 
+const handleRestore = async (post) => {
+  try {
+    await ElMessageBox.confirm('确定要恢复该作品吗？', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'success'
+    })
+    
+    await adminApi.restorePost(post.id)
+    ElMessage.success('恢复成功')
+    loadPublishedPosts()
+    loadStatistics()
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('恢复失败:', error)
+      ElMessage.error('恢复失败')
+    }
+  }
+}
+
 const handleDeletePublished = async (post) => {
   try {
-    await ElMessageBox.confirm('确定要删除该作品吗？删除后无法恢复！', '警告', {
+    await ElMessageBox.confirm('确定要删除该作品吗？删除后将物理删除所有数据，无法恢复！', '警告', {
       confirmButtonText: '确定',
       cancelButtonText: '取消',
       type: 'warning'

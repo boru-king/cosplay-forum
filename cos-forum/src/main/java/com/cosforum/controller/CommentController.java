@@ -46,8 +46,18 @@ public class CommentController {
     public ApiResponse<IPage<CommentResponse>> getCommentsByPostId(
             @PathVariable Long postId,
             @RequestParam(defaultValue = "1") Integer page,
-            @RequestParam(defaultValue = "10") Integer pageSize) {
-        IPage<CommentResponse> comments = commentService.getCommentsByPostId(postId, page, pageSize);
+            @RequestParam(defaultValue = "10") Integer pageSize,
+            Authentication authentication) {
+        Long currentUserId = null;
+        if (authentication != null) {
+            try {
+                User user = getUserFromAuth(authentication);
+                currentUserId = user != null ? user.getId() : null;
+            } catch (Exception e) {
+                // 忽略认证错误，允许未登录用户查看评论
+            }
+        }
+        IPage<CommentResponse> comments = commentService.getCommentsByPostId(postId, page, pageSize, currentUserId);
         return ApiResponse.success(comments);
     }
 

@@ -15,15 +15,7 @@ import com.cosforum.dto.PunishResponse;
 import com.cosforum.dto.StatisticsResponse;
 import com.cosforum.dto.TagStatistic;
 import com.cosforum.dto.UserResponse;
-import com.cosforum.entity.Appeal;
-import com.cosforum.entity.Comment;
-import com.cosforum.entity.OpLog;
-import com.cosforum.entity.Post;
-import com.cosforum.entity.PostLike;
-import com.cosforum.entity.PostTag;
-import com.cosforum.entity.Punish;
-import com.cosforum.entity.Tag;
-import com.cosforum.entity.User;
+import com.cosforum.entity.*;
 import com.cosforum.mapper.AppealMapper;
 import com.cosforum.mapper.CommentMapper;
 import com.cosforum.mapper.FavoriteItemMapper;
@@ -33,6 +25,7 @@ import com.cosforum.mapper.PostMapper;
 import com.cosforum.mapper.PostTagMapper;
 import com.cosforum.mapper.PunishMapper;
 import com.cosforum.mapper.TagMapper;
+import com.cosforum.mapper.TopicPostMapper;
 import com.cosforum.mapper.UserMapper;
 import com.cosforum.service.AdminService;
 import com.cosforum.service.PostService;
@@ -61,11 +54,15 @@ public class AdminServiceImpl implements AdminService {
     private final AppealMapper appealMapper;
     private final TagMapper tagMapper;
     private final PostTagMapper postTagMapper;
+    private final TopicPostMapper topicPostMapper;
     private final OpLogUtil opLogUtil;
     private final RoleService roleService;
     private final OpLogMapper opLogMapper;
     private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
     private final com.cosforum.service.NotifyService notifyService;
+
+    @org.springframework.beans.factory.annotation.Value("${file.upload.path:./uploads}")
+    private String uploadPath;
 
     public AdminServiceImpl(
             PostMapper postMapper,
@@ -78,6 +75,7 @@ public class AdminServiceImpl implements AdminService {
             AppealMapper appealMapper,
             TagMapper tagMapper,
             PostTagMapper postTagMapper,
+            TopicPostMapper topicPostMapper,
             OpLogUtil opLogUtil,
             RoleService roleService,
             OpLogMapper opLogMapper,
@@ -93,6 +91,7 @@ public class AdminServiceImpl implements AdminService {
         this.appealMapper = appealMapper;
         this.tagMapper = tagMapper;
         this.postTagMapper = postTagMapper;
+        this.topicPostMapper = topicPostMapper;
         this.opLogUtil = opLogUtil;
         this.roleService = roleService;
         this.opLogMapper = opLogMapper;
@@ -153,18 +152,66 @@ public class AdminServiceImpl implements AdminService {
 
     @Override
     public IPage<PostResponse> getPublishedPosts(PostQueryRequest request) {
+        // 直接查询，不设置status限制，让queryPosts方法处理
+        // 但我们需要查询所有已通过审核的作品（包括正常和下架的）
         PostQueryRequest publishedRequest = new PostQueryRequest();
         publishedRequest.setPage(request.getPage());
         publishedRequest.setPageSize(request.getPageSize());
         publishedRequest.setAuditStatus(1); // 已通过审核
-        publishedRequest.setStatus(0); // 正常状态（未下架）
+        // 不设置status，这样queryPosts会默认查询status=0，我们需要修改查询逻辑
+        // 或者使用自定义查询
         if (request.getKeyword() != null) {
             publishedRequest.setKeyword(request.getKeyword());
         }
         if (request.getAuthorId() != null) {
             publishedRequest.setAuthorId(request.getAuthorId());
         }
-        return postService.queryPosts(publishedRequest, null);
+        
+        // 由于queryPosts默认只查询status=0，我们需要自定义查询
+        // 查询已通过审核且状态为正常或下架的作品（status=0或1，排除草稿status=2）
+        Page<Post> page = new Page<>(publishedRequest.getPage(), publishedRequest.getPageSize());
+        LambdaQueryWrapper<Post> wrapper = new LambdaQueryWrapper<Post>()
+                .eq(Post::getAuditStatus, 1) // 已通过审核
+                .in(Post::getStatus, 0, 1); // 正常或下架（排除草稿）
+        
+        // 关键词搜索（标题和内容）
+        if (publishedRequest.getKeyword() != null && !publishedRequest.getKeyword().trim().isEmpty()) {
+            String keyword = publishedRequest.getKeyword().trim();
+            wrapper.and(w -> w.like(Post::getTitle, keyword)
+                    .or().like(Post::getContent, keyword));
+        }
+        
+        // 作者筛选
+        if (publishedRequest.getAuthorId() != null) {
+            wrapper.eq(Post::getAuthorId, publishedRequest.getAuthorId());
+        }
+        
+        wrapper.orderByDesc(Post::getCreatedAt);
+        
+        IPage<Post> postPage = postMapper.selectPage(page, wrapper);
+        
+        // 转换为响应对象
+        return postPage.convert(post -> {
+            User author = userMapper.selectById(post.getAuthorId());
+            return PostResponse.builder()
+                    .id(post.getId())
+                    .title(post.getTitle())
+                    .cover(post.getCover())
+                    .content(post.getContent())
+                    .authorId(post.getAuthorId())
+                    .authorName(author != null ? author.getUsername() : null)
+                    .authorNickname(author != null ? author.getNickname() : null)
+                    .authorAvatar(author != null ? author.getAvatar() : null)
+                    .viewCount(post.getViewCount())
+                    .likeCount(post.getLikeCount())
+                    .favCount(post.getFavCount())
+                    .commentCount(post.getCommentCount())
+                    .status(post.getStatus())
+                    .auditStatus(post.getAuditStatus())
+                    .createdAt(post.getCreatedAt())
+                    .updatedAt(post.getUpdatedAt())
+                    .build();
+        });
     }
 
     @Override
@@ -175,11 +222,16 @@ public class AdminServiceImpl implements AdminService {
             throw new BusinessException(ErrorCode.NOT_FOUND);
         }
         
+        // 下架作品：只修改status，保持auditStatus为通过（可恢复）
         post.setStatus(1); // 标记为下架
-        if (reason != null && !reason.trim().isEmpty()) {
-            post.setAuditReason(reason);
-        }
+        // 保持 auditStatus 不变（如果原来是1通过，保持为1，这样以后可以恢复）
+        String finalReason = reason != null && !reason.trim().isEmpty() ? reason : "违规内容";
+        post.setAuditReason(finalReason);
         postMapper.updateById(post);
+        
+        // 发送通知给作者
+        String notifyContent = String.format("您的作品《%s》已被下架，原因：%s", post.getTitle(), finalReason);
+        notifyService.sendNotify(post.getAuthorId(), "post_take_down", postId, notifyContent);
         
         // 记录操作日志
         Map<String, Object> detail = new HashMap<>();
@@ -190,28 +242,140 @@ public class AdminServiceImpl implements AdminService {
 
     @Override
     @Transactional
+    public void restorePost(Long postId) {
+        Post post = postMapper.selectById(postId);
+        if (post == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
+        
+        // 恢复作品：将status设置为0（正常状态）
+        post.setStatus(0);
+        // 清空下架原因
+        post.setAuditReason(null);
+        postMapper.updateById(post);
+        
+        // 发送通知给作者
+        String notifyContent = String.format("您的作品《%s》已恢复上架", post.getTitle());
+        notifyService.sendNotify(post.getAuthorId(), "post_restore", postId, notifyContent);
+        
+        // 记录操作日志
+        Map<String, Object> detail = new HashMap<>();
+        detail.put("postId", postId);
+        opLogUtil.log(null, "admin:restore_post", detail);
+    }
+
+    @Override
+    @Transactional
     public void deleteViolationPost(Long postId) {
         Post post = postMapper.selectById(postId);
         if (post == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND);
         }
 
-        // 软删除
-        post.setStatus(1); // 标记为下架
-        post.setAuditStatus(2); // 标记为驳回
-        post.setAuditReason("违规内容，已下架");
-        postMapper.updateById(post);
+        // 保存作品信息用于发送通知（在删除前）
+        Long authorId = post.getAuthorId();
+        String postTitle = post.getTitle();
+
+        // 物理删除：删除所有关联数据
+        // 1. 删除关联的标签
+        postTagMapper.delete(new LambdaQueryWrapper<PostTag>().eq(PostTag::getPostId, postId));
+        
+        // 2. 删除关联的点赞
+        postLikeMapper.delete(new LambdaQueryWrapper<PostLike>().eq(PostLike::getPostId, postId));
+        
+        // 3. 删除关联的收藏
+        favoriteItemMapper.delete(new LambdaQueryWrapper<FavoriteItem>().eq(FavoriteItem::getPostId, postId));
+        
+        // 4. 删除关联的话题
+        topicPostMapper.delete(new LambdaQueryWrapper<TopicPost>().eq(TopicPost::getPostId, postId));
+        
+        // 5. 删除关联的评论（物理删除）
+        commentMapper.delete(new LambdaQueryWrapper<Comment>().eq(Comment::getPostId, postId));
+        
+        // 6. 删除上传的图片文件
+        deletePostImages(post);
+        
+        // 7. 物理删除作品记录（绕过逻辑删除）
+        postMapper.physicalDeleteById(postId);
+
+        // 发送通知给作者（在删除后，因为post已经被删除）
+        String notifyContent = String.format("您的作品《%s》因违规内容已被删除", postTitle);
+        notifyService.sendNotify(authorId, "post_delete", postId, notifyContent);
 
         // 记录操作日志
         Map<String, Object> detail = new HashMap<>();
         detail.put("postId", postId);
-        detail.put("reason", "违规内容，已下架");
-        opLogUtil.log(null, "post:delete_violation", detail);
+        detail.put("reason", "违规内容，已物理删除");
+        opLogUtil.log(null, "admin:delete_violation_post", detail);
+    }
+
+    /**
+     * 删除作品关联的图片文件
+     */
+    private void deletePostImages(Post post) {
+        try {
+            java.nio.file.Path uploadDir = java.nio.file.Paths.get(uploadPath).toAbsolutePath().normalize();
+            
+            // 删除封面图
+            if (org.springframework.util.StringUtils.hasText(post.getCover())) {
+                deleteImageFile(post.getCover(), uploadDir);
+            }
+            
+            // 删除作品图片
+            if (org.springframework.util.StringUtils.hasText(post.getImages())) {
+                try {
+                    List<String> imageUrls = objectMapper.readValue(post.getImages(), new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {});
+                    for (String imageUrl : imageUrls) {
+                        deleteImageFile(imageUrl, uploadDir);
+                    }
+                } catch (Exception e) {
+                    org.slf4j.LoggerFactory.getLogger(AdminServiceImpl.class)
+                            .warn("解析作品图片列表失败: {}", post.getImages(), e);
+                }
+            }
+        } catch (Exception e) {
+            org.slf4j.LoggerFactory.getLogger(AdminServiceImpl.class)
+                    .warn("删除作品图片文件时发生错误: postId={}", post.getId(), e);
+        }
+    }
+    
+    /**
+     * 删除单个图片文件
+     */
+    private void deleteImageFile(String imageUrl, java.nio.file.Path uploadDir) {
+        try {
+            if (imageUrl == null || imageUrl.isEmpty()) {
+                return;
+            }
+            
+            // 从URL中提取文件名
+            // URL格式: http://localhost:8080/uploads/filename.jpg 或 /uploads/filename.jpg
+            String filename = imageUrl;
+            if (imageUrl.contains("/")) {
+                filename = imageUrl.substring(imageUrl.lastIndexOf("/") + 1);
+            }
+            
+            // 构建文件路径
+            java.nio.file.Path filePath = uploadDir.resolve(filename);
+            
+            // 检查文件是否存在并删除
+            if (java.nio.file.Files.exists(filePath)) {
+                java.nio.file.Files.delete(filePath);
+                org.slf4j.LoggerFactory.getLogger(AdminServiceImpl.class)
+                        .info("成功删除图片文件: {}", filePath);
+            } else {
+                org.slf4j.LoggerFactory.getLogger(AdminServiceImpl.class)
+                        .warn("图片文件不存在，跳过删除: {}", filePath);
+            }
+        } catch (Exception e) {
+            org.slf4j.LoggerFactory.getLogger(AdminServiceImpl.class)
+                    .warn("删除图片文件失败: {}", imageUrl, e);
+        }
     }
 
     @Override
     @Transactional
-    public void banUser(Long userId, String reason) {
+    public void banUser(Long userId, String reason, Long operatorId) {
         User user = userMapper.selectById(userId);
         if (user == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND);
@@ -220,11 +384,26 @@ public class AdminServiceImpl implements AdminService {
         user.setStatus(1); // 1表示封禁
         userMapper.updateById(user);
 
+        // 创建封禁记录
+        Punish punish = new Punish();
+        punish.setUserId(userId);
+        punish.setType("ban");
+        String finalReason = reason != null && !reason.trim().isEmpty() ? reason : "违反社区规范";
+        punish.setReason(finalReason);
+        punish.setOperatorId(operatorId);
+        punish.setStartAt(LocalDateTime.now());
+        punish.setEndAt(null); // 永久封禁
+        punishMapper.insert(punish);
+
+        // 发送通知给用户
+        String notifyContent = String.format("您的账号已被封禁，原因：%s。如有异议，可提交申诉", finalReason);
+        notifyService.sendNotify(userId, "user_ban", punish.getId(), notifyContent);
+
         // 记录操作日志
         Map<String, Object> detail = new HashMap<>();
         detail.put("userId", userId);
         detail.put("reason", reason);
-        opLogUtil.log(null, "user:ban", detail);
+        opLogUtil.log(operatorId, "user:ban", detail);
     }
 
     @Override
@@ -252,6 +431,10 @@ public class AdminServiceImpl implements AdminService {
             }
         }
 
+        // 发送通知给用户
+        String notifyContent = "您的账号已解封，可以正常使用";
+        notifyService.sendNotify(userId, "user_unban", null, notifyContent);
+
         // 记录操作日志
         Map<String, Object> detail = new HashMap<>();
         detail.put("userId", userId);
@@ -270,11 +453,16 @@ public class AdminServiceImpl implements AdminService {
         Punish punish = new Punish();
         punish.setUserId(userId);
         punish.setType("warn");
-        punish.setReason(reason);
+        String finalReason = reason != null && !reason.trim().isEmpty() ? reason : "违反社区规范";
+        punish.setReason(finalReason);
         punish.setOperatorId(operatorId);
         punish.setStartAt(LocalDateTime.now());
         punish.setEndAt(null); // 警告无期限
         punishMapper.insert(punish);
+
+        // 发送通知给用户
+        String notifyContent = String.format("您收到了管理员警告，原因：%s", finalReason);
+        notifyService.sendNotify(userId, "user_warn", null, notifyContent);
 
         // 记录操作日志
         Map<String, Object> detail = new HashMap<>();
@@ -295,11 +483,19 @@ public class AdminServiceImpl implements AdminService {
         Punish punish = new Punish();
         punish.setUserId(userId);
         punish.setType("mute");
-        punish.setReason(reason);
+        String finalReason = reason != null && !reason.trim().isEmpty() ? reason : "违反社区规范";
+        punish.setReason(finalReason);
         punish.setOperatorId(operatorId);
         punish.setStartAt(LocalDateTime.now());
         punish.setEndAt(endAt);
         punishMapper.insert(punish);
+
+        // 发送通知给用户
+        String muteDuration = endAt != null 
+                ? String.format("，禁言至 %s", endAt.format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")))
+                : "，永久禁言";
+        String notifyContent = String.format("您已被管理员禁言，原因：%s%s", finalReason, muteDuration);
+        notifyService.sendNotify(userId, "user_mute", null, notifyContent);
 
         // 记录操作日志
         Map<String, Object> detail = new HashMap<>();
@@ -330,6 +526,10 @@ public class AdminServiceImpl implements AdminService {
                 punishMapper.updateById(punish);
             }
         }
+
+        // 发送通知给用户
+        String notifyContent = "您的禁言已被解除，可以正常发言了";
+        notifyService.sendNotify(userId, "user_unmute", null, notifyContent);
 
         // 记录操作日志
         Map<String, Object> detail = new HashMap<>();
@@ -528,10 +728,44 @@ public class AdminServiceImpl implements AdminService {
                         if (user != null && user.getStatus() == 1) {
                             user.setStatus(0);
                             userMapper.updateById(user);
+                            
+                            // 发送通知给用户
+                            String notifyContent = "您的账号申诉已通过，账号已解封，可以正常使用";
+                            notifyService.sendNotify(user.getId(), "appeal_approve", appealId, notifyContent);
                         }
                     }
                 }
+            } else if ("account".equals(appeal.getType()) && "account".equals(appeal.getTargetType())) {
+                // 账号申诉：直接解封账号
+                User user = userMapper.selectById(appeal.getUserId());
+                if (user != null && user.getStatus() == 1) {
+                    user.setStatus(0);
+                    userMapper.updateById(user);
+                    
+                    // 结束所有未结束的封禁记录
+                    List<Punish> activePunishes = punishMapper.selectList(
+                            new LambdaQueryWrapper<Punish>()
+                                    .eq(Punish::getUserId, user.getId())
+                                    .eq(Punish::getType, "ban")
+                                    .and(w -> w.isNull(Punish::getEndAt)
+                                            .or().gt(Punish::getEndAt, LocalDateTime.now())));
+                    if (!activePunishes.isEmpty()) {
+                        for (Punish punish : activePunishes) {
+                            punish.setEndAt(LocalDateTime.now());
+                            punishMapper.updateById(punish);
+                        }
+                    }
+                    
+                    // 发送通知给用户
+                    String notifyContent = "您的账号申诉已通过，账号已解封，可以正常使用";
+                    notifyService.sendNotify(user.getId(), "appeal_approve", appealId, notifyContent);
+                }
             }
+        } else if (request.getStatus() == 2) {
+            // 申诉被驳回，发送通知
+            String notifyContent = String.format("您的申诉已被驳回，原因：%s", 
+                    request.getHandleReason() != null ? request.getHandleReason() : "不符合解封条件");
+            notifyService.sendNotify(appeal.getUserId(), "appeal_reject", appealId, notifyContent);
         }
 
         // 记录操作日志

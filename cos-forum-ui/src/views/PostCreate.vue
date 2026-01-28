@@ -140,6 +140,7 @@ const formRef = ref()
 const loading = ref(false)
 const isEditMode = ref(false)
 const postId = ref(null)
+const draftId = ref(null) // 草稿ID
 const uploadUrl = ref('http://localhost:8080/api/upload')
 
 // 上传请求头，包含 token
@@ -283,7 +284,9 @@ const handleSubmit = async () => {
       router.push(`/posts/${postId.value}`)
     } else {
       // 新建模式：创建作品
-      await postApi.createPost(form)
+      // 确保发布时status为0（正常状态），而不是2（草稿状态）
+      const submitForm = { ...form, status: 0 }
+      await postApi.createPost(submitForm)
       ElMessage.success('发布成功，作品正在审核中，审核通过后将会显示')
       router.push(`/user/${userStore.userInfo.id}`)
     }
@@ -297,12 +300,37 @@ const handleSubmit = async () => {
 }
 
 const handleSaveDraft = async () => {
-  form.status = 2 // 草稿状态
   try {
-    await postApi.createPost(form)
+    // 保存草稿时，确保status为2（草稿状态）
+    const draftForm = { ...form, status: 2 }
+    const savedDraftId = await postApi.saveOrUpdateDraft(draftForm)
+    draftId.value = savedDraftId
     ElMessage.success('草稿保存成功')
   } catch (error) {
     console.error('保存草稿失败:', error)
+    ElMessage.error('保存草稿失败，请重试')
+  }
+}
+
+const loadDraft = async () => {
+  try {
+    const draft = await postApi.getDraft()
+    if (draft) {
+      draftId.value = draft.id
+      form.title = draft.title || ''
+      form.cover = draft.cover || ''
+      form.images = draft.images || []
+      form.content = draft.content || ''
+      form.roleTags = draft.roleTags || []
+      form.seriesTags = draft.seriesTags || []
+      form.styleTags = draft.styleTags || []
+      form.watermarkFlag = draft.watermarkFlag === 1
+      form.section = draft.section || '其他'
+      ElMessage.info('已恢复上次保存的草稿')
+    }
+  } catch (error) {
+    // 如果没有草稿或获取失败，静默处理
+    console.log('未找到草稿或获取失败:', error)
   }
 }
 
@@ -314,6 +342,9 @@ onMounted(() => {
     isEditMode.value = true
     postId.value = parseInt(editId)
     loadPost()
+  } else {
+    // 如果不是编辑模式，尝试加载草稿
+    loadDraft()
   }
 })
 </script>

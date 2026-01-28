@@ -29,6 +29,15 @@ public class InteractionController {
         return ApiResponse.success(null);
     }
 
+    @PostMapping("/comments/{commentId}/like")
+    public ApiResponse<Void> toggleCommentLike(
+            @PathVariable Long commentId,
+            Authentication authentication) {
+        User user = getUserFromAuth(authentication);
+        interactionService.toggleCommentLike(commentId, user.getId());
+        return ApiResponse.success(null);
+    }
+
     @PostMapping("/posts/{postId}/favorite")
     public ApiResponse<Void> addFavorite(
             @PathVariable Long postId,

@@ -63,5 +63,15 @@ public interface PostService {
      * 获取精华作品列表
      */
     IPage<PostResponse> getFeaturedPosts(String section, Integer page, Integer pageSize);
+
+    /**
+     * 获取用户的草稿
+     */
+    PostResponse getUserDraft(Long userId);
+
+    /**
+     * 保存或更新草稿
+     */
+    Long saveOrUpdateDraft(Long authorId, PostCreateRequest request);
 }
 

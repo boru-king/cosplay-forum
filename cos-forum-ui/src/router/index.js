@@ -80,6 +80,12 @@ const routes = [
     meta: { title: '提交申诉', requiresAuth: true }
   },
   {
+    path: '/appeals/account',
+    name: 'AccountAppeal',
+    component: () => import('@/views/AccountAppeal.vue'),
+    meta: { title: '账号申诉', requiresAuth: false }
+  },
+  {
     path: '/appeals/my',
     name: 'MyAppeals',
     component: () => import('@/views/MyAppeals.vue'),

@@ -14,5 +14,20 @@ export const appealApi = {
   // 获取申诉详情
   getAppealDetail(appealId) {
     return request.get(`/appeals/${appealId}`)
+  },
+
+  // 获取可申诉的作品列表
+  getAppealablePosts(params) {
+    return request.get('/appeals/appealable-posts', { params })
+  },
+
+  // 获取我的处罚记录列表
+  getMyPunishes(params) {
+    return request.get('/appeals/my-punishes', { params })
+  },
+
+  // 创建账号申诉（无需登录）
+  createAccountAppeal(data) {
+    return request.post('/appeals/account', data)
   }
 }

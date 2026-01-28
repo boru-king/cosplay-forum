@@ -10,9 +10,11 @@ import com.cosforum.dto.CommentCreateRequest;
 import com.cosforum.dto.CommentResponse;
 import com.cosforum.entity.Comment;
 import com.cosforum.entity.Post;
+import com.cosforum.entity.Punish;
 import com.cosforum.entity.User;
 import com.cosforum.mapper.CommentMapper;
 import com.cosforum.mapper.PostMapper;
+import com.cosforum.mapper.PunishMapper;
 import com.cosforum.mapper.UserMapper;
 import com.cosforum.service.CommentService;
 import com.cosforum.service.NotifyService;
@@ -24,6 +26,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -40,10 +43,13 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
     private final MentionParser mentionParser;
     private final NotifyService notifyService;
     private final ObjectMapper objectMapper;
+    private final PunishMapper punishMapper;
+    private final com.cosforum.mapper.CommentLikeMapper commentLikeMapper;
 
     public CommentServiceImpl(PostMapper postMapper, UserMapper userMapper, PostService postService, 
                               SensitiveWordFilter sensitiveWordFilter, MentionParser mentionParser,
-                              NotifyService notifyService, ObjectMapper objectMapper) {
+                              NotifyService notifyService, ObjectMapper objectMapper, PunishMapper punishMapper,
+                              com.cosforum.mapper.CommentLikeMapper commentLikeMapper) {
         this.postMapper = postMapper;
         this.userMapper = userMapper;
         this.postService = postService;
@@ -51,11 +57,18 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
         this.mentionParser = mentionParser;
         this.notifyService = notifyService;
         this.objectMapper = objectMapper;
+        this.punishMapper = punishMapper;
+        this.commentLikeMapper = commentLikeMapper;
     }
 
     @Override
     @Transactional
     public Long createComment(Long userId, CommentCreateRequest request) {
+        // 检查用户是否被禁言
+        if (isUserMuted(userId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN.getCode(), "您已被禁言，无法发表评论");
+        }
+        
         // 验证作品是否存在
         Post post = postMapper.selectById(request.getPostId());
         if (post == null) {
@@ -197,7 +210,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
     }
 
     @Override
-    public IPage<CommentResponse> getCommentsByPostId(Long postId, Integer page, Integer pageSize) {
+    public IPage<CommentResponse> getCommentsByPostId(Long postId, Integer page, Integer pageSize, Long currentUserId) {
         Page<Comment> pageParam = new Page<>(page, pageSize);
 
         // 查询顶级评论（parent_id = 0）
@@ -212,12 +225,12 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
         // 转换为响应对象
         Page<CommentResponse> responsePage = new Page<>(commentPage.getCurrent(), commentPage.getSize(), commentPage.getTotal());
         List<CommentResponse> comments = commentPage.getRecords().stream()
-                .map(this::buildCommentResponse)
+                .map(comment -> buildCommentResponse(comment, currentUserId))
                 .collect(Collectors.toList());
 
-        // 加载每条顶级评论的回复（二级评论）
+        // 加载每条顶级评论的回复（递归加载所有层级的回复）
         for (CommentResponse comment : comments) {
-            List<CommentResponse> replies = getReplies(comment.getId());
+            List<CommentResponse> replies = getRepliesRecursive(comment.getId(), currentUserId);
             comment.setReplies(replies);
         }
 
@@ -226,24 +239,32 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
     }
 
     /**
-     * 获取评论的回复列表
+     * 获取评论的回复列表（递归加载所有层级的回复）
      */
-    private List<CommentResponse> getReplies(Long parentId) {
+    private List<CommentResponse> getRepliesRecursive(Long parentId, Long currentUserId) {
         LambdaQueryWrapper<Comment> wrapper = new LambdaQueryWrapper<Comment>()
                 .eq(Comment::getParentId, parentId)
                 .eq(Comment::getStatus, 0)
                 .orderByAsc(Comment::getCreatedAt);
 
         List<Comment> replies = this.list(wrapper);
-        return replies.stream()
-                .map(this::buildCommentResponse)
+        List<CommentResponse> replyResponses = replies.stream()
+                .map(comment -> buildCommentResponse(comment, currentUserId))
                 .collect(Collectors.toList());
+        
+        // 递归加载每条回复的子回复
+        for (CommentResponse reply : replyResponses) {
+            List<CommentResponse> nestedReplies = getRepliesRecursive(reply.getId(), currentUserId);
+            reply.setReplies(nestedReplies);
+        }
+        
+        return replyResponses;
     }
 
     /**
      * 构建评论响应对象
      */
-    private CommentResponse buildCommentResponse(Comment comment) {
+    private CommentResponse buildCommentResponse(Comment comment, Long currentUserId) {
         User user = userMapper.selectById(comment.getUserId());
         if (user == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND);
@@ -251,6 +272,30 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
 
         // 如果是顶级评论，parentId应该为0，但在响应中可以返回null（可选）
         Long parentId = comment.getParentId() != null && comment.getParentId() > 0 ? comment.getParentId() : null;
+        
+        // 如果是回复，获取父评论的用户信息
+        String parentUsername = null;
+        String parentNickname = null;
+        if (parentId != null && parentId > 0) {
+            Comment parentComment = this.getById(parentId);
+            if (parentComment != null) {
+                User parentUser = userMapper.selectById(parentComment.getUserId());
+                if (parentUser != null) {
+                    parentUsername = parentUser.getUsername();
+                    parentNickname = parentUser.getNickname();
+                }
+            }
+        }
+        
+        // 检查当前用户是否已点赞
+        Boolean isLiked = false;
+        if (currentUserId != null) {
+            long likeCount = commentLikeMapper.selectCount(
+                    new LambdaQueryWrapper<com.cosforum.entity.CommentLike>()
+                            .eq(com.cosforum.entity.CommentLike::getCommentId, comment.getId())
+                            .eq(com.cosforum.entity.CommentLike::getUserId, currentUserId));
+            isLiked = likeCount > 0;
+        }
         
         return CommentResponse.builder()
                 .id(comment.getId())
@@ -260,8 +305,13 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
                 .nickname(user.getNickname())
                 .avatar(user.getAvatar())
                 .parentId(parentId)
+                .rootId(comment.getRootId())
+                .parentUsername(parentUsername)
+                .parentNickname(parentNickname)
                 .content(comment.getContent())
                 .status(comment.getStatus())
+                .likeCount(comment.getLikeCount() != null ? comment.getLikeCount() : 0)
+                .isLiked(isLiked)
                 .createdAt(comment.getCreatedAt())
                 .updatedAt(comment.getUpdatedAt())
                 .build();
@@ -274,6 +324,19 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
                 .eq(Comment::getParentId, 0)
                 .eq(Comment::getStatus, 0);
         return this.count(wrapper);
+    }
+
+    /**
+     * 检查用户是否被禁言
+     */
+    private boolean isUserMuted(Long userId) {
+        List<Punish> activeMutes = punishMapper.selectList(
+                new LambdaQueryWrapper<Punish>()
+                        .eq(Punish::getUserId, userId)
+                        .eq(Punish::getType, "mute")
+                        .and(w -> w.isNull(Punish::getEndAt)
+                                .or().gt(Punish::getEndAt, LocalDateTime.now())));
+        return !activeMutes.isEmpty();
     }
 
     /**

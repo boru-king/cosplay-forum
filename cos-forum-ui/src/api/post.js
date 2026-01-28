@@ -26,6 +26,16 @@ export const postApi = {
     return request.post(`/posts/${postId}/resubmit`)
   },
 
+  // 获取用户的草稿
+  getDraft() {
+    return request.get('/posts/draft')
+  },
+
+  // 保存或更新草稿
+  saveOrUpdateDraft(data) {
+    return request.post('/posts/draft', data)
+  },
+
   // 删除作品
   deletePost(id) {
     return request.delete(`/posts/${id}`)
