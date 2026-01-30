@@ -279,6 +279,13 @@ const loadPosts = async () => {
   try {
     let response
     
+    // 收藏夹模式：folderId 未就绪时不要加载“全部作品”
+    if (props.folderMode && !props.folderId) {
+      posts.value = []
+      total.value = 0
+      return
+    }
+
     if (props.folderMode && props.folderId) {
       // 如果是按收藏夹显示，调用收藏夹作品API
       response = await postApi.getFavoritesByFolder(props.folderId, currentPage.value, pageSize.value)
@@ -329,6 +336,9 @@ const loadPosts = async () => {
     total.value = response.total || 0
   } catch (error) {
     console.error('加载作品失败:', error)
+    // 避免保留上一次的旧数据（例如：先加载了全部作品）
+    posts.value = []
+    total.value = 0
   } finally {
     loading.value = false
   }

@@ -142,6 +142,60 @@ public class AdminServiceImpl implements AdminService {
     }
 
     @Override
+    @Transactional
+    public void batchAuditPosts(com.cosforum.dto.BatchPostAuditRequest request) {
+        if (request.getPostIds() == null || request.getPostIds().isEmpty()) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "作品ID列表不能为空");
+        }
+
+        if (request.getAuditStatus() != 1 && request.getAuditStatus() != 2) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "审核状态无效");
+        }
+
+        // 如果是驳回，必须提供驳回原因
+        if (request.getAuditStatus() == 2 && (request.getAuditReason() == null || request.getAuditReason().trim().isEmpty())) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "驳回时必须提供驳回原因");
+        }
+
+        // 批量处理每个作品
+        for (Long postId : request.getPostIds()) {
+            Post post = postMapper.selectById(postId);
+            if (post == null) {
+                continue; // 跳过不存在的作品
+            }
+
+            post.setAuditStatus(request.getAuditStatus());
+            if (request.getAuditStatus() == 2 && request.getAuditReason() != null) {
+                post.setAuditReason(request.getAuditReason().trim());
+            } else if (request.getAuditStatus() == 1) {
+                post.setAuditReason(null);
+            }
+
+            postMapper.updateById(post);
+
+            // 发送通知给作者
+            String notifyContent;
+            if (request.getAuditStatus() == 1) {
+                // 审核通过
+                notifyContent = String.format("您的作品《%s》已通过审核", post.getTitle());
+                notifyService.sendNotify(post.getAuthorId(), "post_audit_pass", postId, notifyContent);
+            } else if (request.getAuditStatus() == 2) {
+                // 审核驳回
+                String reason = request.getAuditReason() != null ? request.getAuditReason() : "不符合社区规范";
+                notifyContent = String.format("您的作品《%s》审核未通过，原因：%s", post.getTitle(), reason);
+                notifyService.sendNotify(post.getAuthorId(), "post_audit_reject", postId, notifyContent);
+            }
+
+            // 记录操作日志
+            Map<String, Object> detail = new HashMap<>();
+            detail.put("postId", postId);
+            detail.put("auditStatus", request.getAuditStatus());
+            detail.put("auditReason", request.getAuditReason());
+            opLogUtil.log(null, "post:audit", detail);
+        }
+    }
+
+    @Override
     public IPage<PostResponse> getPendingPosts(PostQueryRequest request) {
         PostQueryRequest auditRequest = new PostQueryRequest();
         auditRequest.setPage(request.getPage());
@@ -759,6 +813,14 @@ public class AdminServiceImpl implements AdminService {
                     // 发送通知给用户
                     String notifyContent = "您的账号申诉已通过，账号已解封，可以正常使用";
                     notifyService.sendNotify(user.getId(), "appeal_approve", appealId, notifyContent);
+                }
+            } else if ("post".equals(appeal.getTargetType()) && appeal.getTargetId() != null) {
+                // 作品下架申诉通过：恢复作品上架
+                Post post = postMapper.selectById(appeal.getTargetId());
+                if (post != null && post.getStatus() == 1) {
+                    restorePost(appeal.getTargetId());
+                    String notifyContent = "您的作品下架申诉已通过，作品已恢复上架";
+                    notifyService.sendNotify(appeal.getUserId(), "appeal_approve", appealId, notifyContent);
                 }
             }
         } else if (request.getStatus() == 2) {

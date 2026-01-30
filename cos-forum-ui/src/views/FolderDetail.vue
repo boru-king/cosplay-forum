@@ -33,6 +33,7 @@
           </div>
         </template>
         <PostList 
+          v-if="folderId"
           :folder-id="folderId" 
           :folder-mode="true"
         />

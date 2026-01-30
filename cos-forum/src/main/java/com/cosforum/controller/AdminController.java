@@ -58,6 +58,26 @@ public class AdminController {
     }
 
     /**
+     * 批量审核作品
+     */
+    @PostMapping("/posts/batch-audit")
+    public ApiResponse<Void> batchAuditPosts(
+            @Valid @RequestBody com.cosforum.dto.BatchPostAuditRequest request,
+            Authentication authentication) {
+        User admin = getUserFromAuth(authentication);
+        adminService.batchAuditPosts(request);
+        
+        // 记录操作日志
+        Map<String, Object> detail = new HashMap<>();
+        detail.put("postIds", request.getPostIds());
+        detail.put("count", request.getPostIds().size());
+        detail.put("auditStatus", request.getAuditStatus());
+        opLogUtil.log(admin.getId(), "admin:batch_audit_posts", detail);
+        
+        return ApiResponse.success(null);
+    }
+
+    /**
      * 获取待审核作品列表
      */
     @GetMapping("/posts/pending")

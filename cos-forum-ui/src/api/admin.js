@@ -21,6 +21,11 @@ export const adminApi = {
     return request.post(`/admin/posts/${postId}/audit`, data)
   },
 
+  // 批量审核作品
+  batchAuditPosts(data) {
+    return request.post('/admin/posts/batch-audit', data)
+  },
+
   // 下架违规作品
   takeDownPost(postId, reason) {
     return request.post(`/admin/posts/${postId}/take-down`, null, {

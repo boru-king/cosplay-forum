@@ -127,10 +127,33 @@
                 <template #header>
                   <div class="card-header">
                     <h2>待审核作品</h2>
-                    <el-button type="primary" @click="loadPendingPosts">刷新</el-button>
+                    <div style="display: flex; gap: 10px;">
+                      <el-button 
+                        type="success" 
+                        :disabled="selectedPosts.length === 0"
+                        @click="handleBatchApprove"
+                      >
+                        一键通过 ({{ selectedPosts.length }})
+                      </el-button>
+                      <el-button 
+                        type="danger" 
+                        :disabled="selectedPosts.length === 0"
+                        @click="handleBatchReject"
+                      >
+                        一键驳回 ({{ selectedPosts.length }})
+                      </el-button>
+                      <el-button type="primary" @click="loadPendingPosts">刷新</el-button>
+                    </div>
                   </div>
                 </template>
-                <el-table :data="pendingPosts" v-loading="loading" stripe>
+                <el-table 
+                  ref="pendingPostsTableRef"
+                  :data="pendingPosts" 
+                  v-loading="loading" 
+                  stripe
+                  @selection-change="handleSelectionChange"
+                >
+          <el-table-column type="selection" width="55" />
           <el-table-column prop="id" label="ID" width="80" />
           <el-table-column prop="title" label="标题" min-width="200" />
           <el-table-column prop="authorName" label="作者" width="120" />
@@ -505,7 +528,7 @@
       </el-tabs>
     </div>
 
-    <!-- 驳回对话框 -->
+    <!-- 单个作品驳回对话框 -->
     <el-dialog v-model="rejectDialog.visible" title="驳回作品" width="500px">
       <el-form :model="rejectDialog.form">
         <el-form-item label="驳回原因">
@@ -522,6 +545,32 @@
       <template #footer>
         <el-button @click="rejectDialog.visible = false">取消</el-button>
         <el-button type="danger" @click="confirmReject">确定驳回</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 批量驳回对话框 -->
+    <el-dialog v-model="batchRejectDialog.visible" title="批量驳回作品" width="500px">
+      <el-alert
+        :title="`将驳回 ${batchRejectDialog.postIds.length} 个作品`"
+        type="warning"
+        :closable="false"
+        style="margin-bottom: 20px"
+      />
+      <el-form :model="batchRejectDialog">
+        <el-form-item label="驳回原因">
+          <el-input
+            v-model="batchRejectDialog.reason"
+            type="textarea"
+            :rows="4"
+            placeholder="请输入驳回原因（将应用于所有选中的作品）"
+            maxlength="255"
+            show-word-limit
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="batchRejectDialog.visible = false">取消</el-button>
+        <el-button type="danger" @click="confirmBatchReject">确定驳回</el-button>
       </template>
     </el-dialog>
 
@@ -629,6 +678,8 @@ const statistics = ref({
 })
 
 const pendingPosts = ref([])
+const pendingPostsTableRef = ref(null) // 表格引用
+const selectedPosts = ref([]) // 选中的作品
 const loading = ref(false)
 const pagination = ref({
   page: 1,
@@ -653,10 +704,16 @@ const takeDownDialog = ref({
 
 const rejectDialog = ref({
   visible: false,
+  postId: null,
   form: {
-    postId: null,
     reason: ''
   }
+})
+
+const batchRejectDialog = ref({
+  visible: false,
+  postIds: [],
+  reason: ''
 })
 
 const appeals = ref([])
@@ -795,6 +852,101 @@ const handleDelete = async (post) => {
       console.error('删除失败:', error)
       ElMessage.error('删除失败')
     }
+  }
+}
+
+// 处理表格选择变化
+const handleSelectionChange = (selection) => {
+  selectedPosts.value = selection
+}
+
+// 批量通过
+const handleBatchApprove = async () => {
+  if (selectedPosts.value.length === 0) {
+    ElMessage.warning('请先选择要审核的作品')
+    return
+  }
+  
+  try {
+    await ElMessageBox.confirm(
+      `确定要通过选中的 ${selectedPosts.value.length} 个作品吗？`,
+      '批量审核',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'success'
+      }
+    )
+    
+    loading.value = true
+    const postIds = selectedPosts.value.map(post => post.id)
+    await adminApi.batchAuditPosts({
+      postIds: postIds,
+      auditStatus: 1 // 通过
+    })
+    
+    ElMessage.success(`成功通过 ${postIds.length} 个作品`)
+    selectedPosts.value = []
+    // 清除表格选择
+    if (pendingPostsTableRef.value) {
+      pendingPostsTableRef.value.clearSelection()
+    }
+    loadPendingPosts()
+    loadStatistics()
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('批量审核失败:', error)
+      ElMessage.error(error.message || '批量审核失败')
+    }
+  } finally {
+    loading.value = false
+  }
+}
+
+// 批量驳回
+const handleBatchReject = async () => {
+  if (selectedPosts.value.length === 0) {
+    ElMessage.warning('请先选择要审核的作品')
+    return
+  }
+  
+  // 打开批量驳回对话框
+  batchRejectDialog.value.visible = true
+  batchRejectDialog.value.postIds = selectedPosts.value.map(post => post.id)
+  batchRejectDialog.value.reason = ''
+}
+
+// 确认批量驳回
+const confirmBatchReject = async () => {
+  if (!batchRejectDialog.value.reason.trim()) {
+    ElMessage.warning('请输入驳回原因')
+    return
+  }
+  
+  try {
+    loading.value = true
+    await adminApi.batchAuditPosts({
+      postIds: batchRejectDialog.value.postIds,
+      auditStatus: 2, // 驳回
+      auditReason: batchRejectDialog.value.reason.trim()
+    })
+    
+    ElMessage.success(`成功驳回 ${batchRejectDialog.value.postIds.length} 个作品`)
+    batchRejectDialog.value.visible = false
+    batchRejectDialog.value.postIds = []
+    batchRejectDialog.value.reason = ''
+    selectedPosts.value = []
+    // 清除表格选择
+    if (pendingPostsTableRef.value) {
+      pendingPostsTableRef.value.clearSelection()
+    }
+    loadPendingPosts()
+    loadStatistics()
+  } catch (error) {
+    console.error('批量驳回失败:', error)
+    ElMessage.error(error.message || '批量驳回失败')
+  } finally {
+    loading.value = false
   }
 }
 

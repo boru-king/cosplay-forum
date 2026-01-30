@@ -20,6 +20,11 @@ public interface AdminService {
     void auditPost(Long postId, PostAuditRequest request);
 
     /**
+     * 批量审核作品
+     */
+    void batchAuditPosts(com.cosforum.dto.BatchPostAuditRequest request);
+
+    /**
      * 获取待审核作品列表
      */
     IPage<PostResponse> getPendingPosts(PostQueryRequest request);
