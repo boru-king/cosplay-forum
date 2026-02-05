@@ -148,7 +148,8 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
             List<String> roleCodes = roleService.getUserRoleCodes(authorId);
             isAdmin = roleCodes != null && roleCodes.contains("ADMIN");
         } catch (Exception ignored) {}
-        post.setAuditStatus(isAdmin ? 1 : 0);
+        // 用户发布作品无需审核，直接通过（已有敏感词检测）
+        post.setAuditStatus(1);
 
         // 处理图片列表
         if (request.getImages() != null && !request.getImages().isEmpty()) {
@@ -270,8 +271,8 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
         
-        // 重置审核状态为待审核
-        post.setAuditStatus(0);
+        // 重置审核状态为已通过（因为现在是自动过审）
+        post.setAuditStatus(1);
         post.setAuditReason(null); // 清空驳回原因
         this.updateById(post);
     }

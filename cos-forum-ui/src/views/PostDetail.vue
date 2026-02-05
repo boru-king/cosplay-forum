@@ -91,6 +91,15 @@
                 <el-icon><Delete /></el-icon>
                 删除
               </el-button>
+              <el-button
+                v-if="!isOwnPost && !isAdmin"
+                type="danger"
+                plain
+                @click="handleReport"
+              >
+                <el-icon><Warning /></el-icon>
+                举报
+              </el-button>
             </div>
           </div>
         </div>
@@ -193,6 +202,31 @@
         <el-button type="primary" @click="confirmFavorite" :disabled="!selectedFolderId">确定</el-button>
       </template>
     </el-dialog>
+
+    <!-- 举报对话框 -->
+    <el-dialog
+      v-model="reportDialogVisible"
+      title="举报作品"
+      width="400px"
+    >
+      <el-form :model="reportForm" ref="reportFormRef">
+        <el-form-item label="举报原因" prop="reason" :rules="[{ required: true, message: '请选择举报原因', trigger: 'change' }]">
+          <el-radio-group v-model="reportForm.reason">
+            <el-radio label="垃圾广告">垃圾广告</el-radio>
+            <el-radio label="违规内容">违规内容</el-radio>
+            <el-radio label="恶意攻击">恶意攻击</el-radio>
+            <el-radio label="其他">其他</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item v-if="reportForm.reason === '其他'" prop="otherReason" :rules="[{ required: true, message: '请输入具体原因', trigger: 'blur' }]">
+           <el-input v-model="reportForm.otherReason" placeholder="请输入具体原因" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="reportDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="confirmReport">提交</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -201,6 +235,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { postApi } from '@/api/post'
+import { createReport } from '@/api/report'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { View, Goods, Star, ChatDotRound, Plus, Delete, Top } from '@element-plus/icons-vue'
 import Header from '@/components/Header.vue'
@@ -288,6 +323,52 @@ const handleFeature = async () => {
   } catch (error) {
     console.error('操作失败:', error)
     ElMessage.error('操作失败')
+  }
+}
+
+// 举报相关
+const reportDialogVisible = ref(false)
+const reportFormRef = ref(null)
+const reportForm = ref({
+  reason: '垃圾广告',
+  otherReason: ''
+})
+
+const handleReport = () => {
+  if (!userStore.token) {
+    ElMessage.warning('请先登录')
+    return
+  }
+  reportForm.value = {
+    reason: '垃圾广告',
+    otherReason: ''
+  }
+  reportDialogVisible.value = true
+}
+
+const confirmReport = async () => {
+  if (!reportFormRef.value) return
+
+  try {
+    await reportFormRef.value.validate()
+
+    const reason = reportForm.value.reason === '其他' ? reportForm.value.otherReason : reportForm.value.reason
+
+    await createReport({
+      targetType: 'POST',
+      targetId: post.value.id,
+      reason: reason
+    })
+
+    ElMessage.success('举报成功，我们将尽快处理')
+    reportDialogVisible.value = false
+  } catch (error) {
+    console.error('举报失败:', error)
+    if (error.response?.data?.message) {
+      ElMessage.error(error.response.data.message)
+    } else {
+      ElMessage.error('举报失败，请重试')
+    }
   }
 }
 
@@ -491,6 +572,8 @@ const handleDelete = async () => {
     // 用户取消删除
   }
 }
+
+// Duplicate report logic removed
 
 onMounted(() => {
   loadPost()

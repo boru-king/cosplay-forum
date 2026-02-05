@@ -25,17 +25,23 @@ public class InteractionServiceImpl implements InteractionService {
     private final CommentMapper commentMapper;
     private final FavoriteItemMapper favoriteItemMapper;
     private final PostMapper postMapper;
+    private final com.cosforum.service.NotifyService notifyService;
+    private final com.cosforum.mapper.UserMapper userMapper;
 
     public InteractionServiceImpl(PostLikeMapper postLikeMapper,
                                   CommentLikeMapper commentLikeMapper,
                                   CommentMapper commentMapper,
                                   FavoriteItemMapper favoriteItemMapper,
-                                  PostMapper postMapper) {
+                                  PostMapper postMapper,
+                                  com.cosforum.service.NotifyService notifyService,
+                                  com.cosforum.mapper.UserMapper userMapper) {
         this.postLikeMapper = postLikeMapper;
         this.commentLikeMapper = commentLikeMapper;
         this.commentMapper = commentMapper;
         this.favoriteItemMapper = favoriteItemMapper;
         this.postMapper = postMapper;
+        this.notifyService = notifyService;
+        this.userMapper = userMapper;
     }
 
     @Override
@@ -62,6 +68,14 @@ public class InteractionServiceImpl implements InteractionService {
             postLike.setUserId(userId);
             postLikeMapper.insert(postLike);
             post.setLikeCount(post.getLikeCount() + 1);
+            
+            // 发送通知
+            if (!post.getAuthorId().equals(userId)) {
+                com.cosforum.entity.User liker = userMapper.selectById(userId);
+                String likerName = liker != null ? (liker.getNickname() != null ? liker.getNickname() : liker.getUsername()) : "有人";
+                String content = String.format("%s 点赞了您的作品《%s》", likerName, post.getTitle());
+                notifyService.sendNotify(post.getAuthorId(), "like", postId, content);
+            }
         }
         postMapper.updateById(post);
     }
@@ -104,6 +118,14 @@ public class InteractionServiceImpl implements InteractionService {
                 post.setLikeCount(post.getLikeCount() + 1);
                 postMapper.updateById(post);
             }
+            
+            // 发送通知
+            if (!comment.getUserId().equals(userId)) {
+                com.cosforum.entity.User liker = userMapper.selectById(userId);
+                String likerName = liker != null ? (liker.getNickname() != null ? liker.getNickname() : liker.getUsername()) : "有人";
+                String content = String.format("%s 点赞了您的评论", likerName);
+                notifyService.sendNotify(comment.getUserId(), "like", comment.getId(), content);
+            }
         }
         commentMapper.updateById(comment);
     }
@@ -132,6 +154,14 @@ public class InteractionServiceImpl implements InteractionService {
         if (post != null) {
             post.setFavCount(post.getFavCount() + 1);
             postMapper.updateById(post);
+            
+            // 发送通知
+            if (!post.getAuthorId().equals(userId)) {
+                com.cosforum.entity.User user = userMapper.selectById(userId);
+                String userName = user != null ? (user.getNickname() != null ? user.getNickname() : user.getUsername()) : "有人";
+                String content = String.format("%s 收藏了您的作品《%s》", userName, post.getTitle());
+                notifyService.sendNotify(post.getAuthorId(), "favorite", postId, content);
+            }
         }
     }
 

@@ -140,10 +140,10 @@ public class PostController {
     }
 
     /**
-     * 置顶作品（版主/管理员）
+     * 置顶作品（管理员）
      */
     @PostMapping("/{postId}/pin")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MODERATOR')")
+    @PreAuthorize("hasRole('ADMIN')")
     public ApiResponse<Void> pinPost(
             @PathVariable Long postId,
             Authentication authentication) {
@@ -153,10 +153,10 @@ public class PostController {
     }
 
     /**
-     * 取消置顶作品（版主/管理员）
+     * 取消置顶作品（管理员）
      */
     @PostMapping("/{postId}/unpin")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MODERATOR')")
+    @PreAuthorize("hasRole('ADMIN')")
     public ApiResponse<Void> unpinPost(
             @PathVariable Long postId,
             Authentication authentication) {
@@ -166,10 +166,10 @@ public class PostController {
     }
 
     /**
-     * 标记作品为精华（版主/管理员）
+     * 标记作品为精华（管理员）
      */
     @PostMapping("/{postId}/feature")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MODERATOR')")
+    @PreAuthorize("hasRole('ADMIN')")
     public ApiResponse<Void> featurePost(
             @PathVariable Long postId,
             Authentication authentication) {
@@ -179,10 +179,10 @@ public class PostController {
     }
 
     /**
-     * 取消精华标记（版主/管理员）
+     * 取消精华标记（管理员）
      */
     @PostMapping("/{postId}/unfeature")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MODERATOR')")
+    @PreAuthorize("hasRole('ADMIN')")
     public ApiResponse<Void> unfeaturePost(
             @PathVariable Long postId,
             Authentication authentication) {

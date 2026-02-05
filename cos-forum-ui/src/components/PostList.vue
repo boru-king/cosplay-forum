@@ -46,8 +46,8 @@
               <div class="post-info">
                 <div class="post-title-row">
                   <h3 class="post-title">{{ post.title }}</h3>
-                  <div v-if="isModerator" class="moderator-actions" @click.stop>
-                    <el-dropdown trigger="click" @command="handleModeratorAction">
+                  <div v-if="isAdmin" class="admin-actions" @click.stop>
+                    <el-dropdown trigger="click" @command="handleAdminAction">
                       <el-button type="text" size="small" circle>
                         <el-icon><MoreFilled /></el-icon>
                       </el-button>
@@ -187,14 +187,14 @@ import { View, Goods, ArrowRight, Picture, Top, Star, MoreFilled, ChatDotRound }
 const router = useRouter()
 const userStore = useUserStore()
 
-// 检查是否为版主或管理员
-const isModerator = computed(() => {
+// 检查是否为管理员
+const isAdmin = computed(() => {
   const userInfo = userStore.userInfo
   if (!userInfo) return false
   
-  // 检查roles字段是否包含ADMIN或MODERATOR角色
+  // 检查roles字段是否包含ADMIN角色
   if (userInfo.roles && Array.isArray(userInfo.roles)) {
-    return userInfo.roles.includes('ADMIN') || userInfo.roles.includes('MODERATOR')
+    return userInfo.roles.includes('ADMIN')
   }
   
   return false
@@ -231,8 +231,8 @@ const getAuditStatusType = (auditStatus) => {
   return typeMap[auditStatus] || ''
 }
 
-// 处理版主操作
-const handleModeratorAction = async ({ action, postId }) => {
+// 处理管理员操作
+const handleAdminAction = async ({ action, postId }) => {
   try {
     switch (action) {
       case 'pin':

@@ -85,6 +85,16 @@
               >
                 删除
               </el-button>
+              <el-button
+                text
+                size="small"
+                type="warning"
+                @click="handleReport(comment)"
+                v-if="userStore.token && userStore.userInfo?.id !== comment.userId"
+              >
+                <el-icon><Warning /></el-icon>
+                举报
+              </el-button>
             </div>
           </div>
         </div>
@@ -133,6 +143,16 @@
                     v-if="userStore.userInfo?.id === reply.userId || userStore.userInfo?.id === postAuthorId"
                   >
                     删除
+                  </el-button>
+                  <el-button
+                    text
+                    size="small"
+                    type="warning"
+                    @click="handleReport(reply)"
+                    v-if="userStore.token && userStore.userInfo?.id !== reply.userId"
+                  >
+                    <el-icon><Warning /></el-icon>
+                    举报
                   </el-button>
                 </div>
               </div>
@@ -183,6 +203,7 @@
               @cancel-reply="handleCancelReply"
               @delete="handleDelete"
               @like="handleLike"
+              @report="handleReport"
               @update:reply-content="replyContent = $event; handleReplyInput()"
             />
           </div>
@@ -231,6 +252,32 @@
         class="pagination"
       />
     </div>
+
+    <!-- 举报对话框 -->
+    <el-dialog
+      v-model="reportDialogVisible"
+      title="举报评论"
+      width="400px"
+      append-to-body
+    >
+      <el-form :model="reportForm" ref="reportFormRef">
+        <el-form-item label="举报原因" prop="reason" :rules="[{ required: true, message: '请选择举报原因', trigger: 'change' }]">
+          <el-radio-group v-model="reportForm.reason">
+            <el-radio label="垃圾广告">垃圾广告</el-radio>
+            <el-radio label="违规内容">违规内容</el-radio>
+            <el-radio label="恶意攻击">恶意攻击</el-radio>
+            <el-radio label="其他">其他</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item v-if="reportForm.reason === '其他'" prop="otherReason" :rules="[{ required: true, message: '请输入具体原因', trigger: 'blur' }]">
+           <el-input v-model="reportForm.otherReason" placeholder="请输入具体原因" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="reportDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="confirmReport">提交</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -238,8 +285,9 @@
 import { ref, watch } from 'vue'
 import { useUserStore } from '@/stores/user'
 import { commentApi } from '@/api/comment'
+import { createReport } from '@/api/report'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Goods } from '@element-plus/icons-vue'
+import { Goods, Warning } from '@element-plus/icons-vue'
 import CommentReplies from './CommentReplies.vue'
 
 const props = defineProps({
@@ -265,6 +313,56 @@ const commentContent = ref('')
 const replyTo = ref(null)
 const replyContent = ref('')
 const mentionedUsers = ref([])
+
+// 举报相关
+const reportDialogVisible = ref(false)
+const reportFormRef = ref(null)
+const currentReportTarget = ref(null)
+const reportForm = ref({
+  reason: '垃圾广告',
+  otherReason: ''
+})
+
+const handleReport = (comment) => {
+  if (!userStore.token) {
+    ElMessage.warning('请先登录')
+    return
+  }
+  currentReportTarget.value = comment
+  reportForm.value = {
+    reason: '垃圾广告',
+    otherReason: ''
+  }
+  reportDialogVisible.value = true
+}
+
+const confirmReport = async () => {
+  if (!reportFormRef.value) return
+  
+  try {
+    await reportFormRef.value.validate()
+    
+    const reason = reportForm.value.reason === '其他' ? reportForm.value.otherReason : reportForm.value.reason
+    
+    await createReport({
+      targetType: 'COMMENT',
+      targetId: currentReportTarget.value.id,
+      reason: reason
+    })
+    
+    ElMessage.success('举报成功，我们将尽快处理')
+    reportDialogVisible.value = false
+    // 重新加载评论
+    loadComments()
+  } catch (error) {
+    console.error('举报失败:', error)
+    if (error.response?.data?.message) {
+      ElMessage.error(error.response.data.message)
+    } else {
+      ElMessage.error('举报失败，请重试')
+    }
+  }
+}
 
 // 提取@的用户名
 const extractMentions = (text) => {

@@ -275,6 +275,63 @@
           </el-tabs>
         </el-tab-pane>
 
+        <!-- 举报管理标签页 -->
+        <el-tab-pane label="举报管理" name="reports">
+          <el-card>
+            <template #header>
+              <h2>举报管理</h2>
+            </template>
+            <el-table :data="reports" style="width: 100%" v-loading="reportsLoading">
+              <el-table-column prop="reporterName" label="举报人" width="120" />
+              <el-table-column label="被举报内容" min-width="200">
+                <template #default="{ row }">
+                  <div>
+                    <el-link 
+                      type="primary" 
+                      @click="handleViewContent(row)"
+                    >
+                      {{ row.targetContent }}
+                    </el-link>
+                    <el-tag size="small" style="margin-left: 8px">{{ row.targetType }}</el-tag>
+                  </div>
+                </template>
+              </el-table-column>
+              <el-table-column prop="reason" label="举报原因" width="150" />
+              <el-table-column prop="createdAt" label="举报时间" width="180">
+                <template #default="{ row }">
+                  {{ formatTime(row.createdAt) }}
+                </template>
+              </el-table-column>
+              <el-table-column label="状态" width="100">
+                <template #default="{ row }">
+                  <el-tag :type="row.status === 1 ? 'success' : 'warning'">
+                    {{ row.status === 1 ? '已处理' : '待处理' }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="操作" width="200" fixed="right">
+                <template #default="{ row }">
+                  <div v-if="row.status === 0">
+                    <el-button type="success" size="small" @click="handleProcessReport(row, 1)">恢复内容</el-button>
+                    <el-button type="danger" size="small" @click="handleProcessReport(row, 2)">确认违规</el-button>
+                  </div>
+                  <span v-else>已处理</span>
+                </template>
+              </el-table-column>
+            </el-table>
+            <div style="margin-top: 20px; text-align: right;">
+              <el-pagination
+                background
+                layout="prev, pager, next"
+                :total="reportsTotal"
+                v-model:current-page="reportsPage"
+                v-model:page-size="reportsPageSize"
+                @current-change="loadReports"
+              />
+            </div>
+          </el-card>
+        </el-tab-pane>
+
         <!-- 用户管理标签页 -->
         <el-tab-pane label="用户管理" name="users">
           <el-card>
@@ -715,6 +772,29 @@
         <el-button type="warning" @click="confirmTakeDown">确定下架</el-button>
       </template>
     </el-dialog>
+
+    <!-- 举报内容详情对话框 -->
+    <el-dialog v-model="contentDialogVisible" title="举报内容详情" width="600px">
+      <div style="white-space: pre-wrap; max-height: 500px; overflow-y: auto; padding: 10px; background-color: #f5f7fa; border-radius: 4px;">
+        <div style="margin-bottom: 10px;">{{ currentContent }}</div>
+        <div v-if="currentImages && currentImages.length > 0" style="border-top: 1px solid #e4e7ed; padding-top: 10px;">
+          <p style="margin-bottom: 10px; color: #606266;">相关图片：</p>
+          <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+            <el-image
+              v-for="(img, index) in currentImages"
+              :key="index"
+              :src="img"
+              :preview-src-list="currentImages"
+              fit="cover"
+              style="width: 100px; height: 100px; border-radius: 4px;"
+            />
+          </div>
+        </div>
+      </div>
+      <template #footer>
+        <el-button @click="contentDialogVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -733,6 +813,7 @@ import {
   deleteSensitiveWord, 
   refreshSensitiveWords 
 } from '@/api/sensitiveWord'
+import { getReports, processReport } from '@/api/report'
 import Header from '@/components/Header.vue'
 
 const activeTab = ref('statistics')
@@ -1380,6 +1461,57 @@ const getTagTypeColor = (type) => {
   return colorMap[type] || ''
 }
 
+// 举报管理相关方法
+const reports = ref([])
+const reportsTotal = ref(0)
+const reportsPage = ref(1)
+const reportsPageSize = ref(10)
+const reportsLoading = ref(false)
+const contentDialogVisible = ref(false)
+const currentContent = ref('')
+const currentImages = ref([])
+
+const handleViewContent = (row) => {
+  currentContent.value = row.fullContent || row.targetContent || '无内容'
+  try {
+    currentImages.value = row.images ? JSON.parse(row.images) : []
+  } catch (e) {
+    currentImages.value = []
+  }
+  contentDialogVisible.value = true
+}
+
+const loadReports = async () => {
+  reportsLoading.value = true
+  try {
+    const res = await getReports({
+      page: reportsPage.value,
+      pageSize: reportsPageSize.value
+    })
+    reports.value = res.records
+    reportsTotal.value = res.total
+  } catch (error) {
+    console.error(error)
+  } finally {
+    reportsLoading.value = false
+  }
+}
+
+const handleProcessReport = async (row, action) => {
+  try {
+    const actionText = action === 1 ? '恢复内容' : '确认违规（内容将被驳回）'
+    await ElMessageBox.confirm(`确定要执行"${actionText}"操作吗？`, '提示', {
+      type: 'warning'
+    })
+    
+    await processReport(row.id, action)
+    ElMessage.success('操作成功')
+    loadReports()
+  } catch (e) {
+    if (e !== 'cancel') console.error(e)
+  }
+}
+
 // 用户管理相关方法
 const loadUsers = async () => {
   userLoading.value = true
@@ -1480,7 +1612,6 @@ const handleUserActionConfirm = async () => {
 const getRoleName = (role) => {
   const roleMap = {
     ADMIN: '管理员',
-    MODERATOR: '版主',
     USER: '普通用户'
   }
   return roleMap[role] || role
@@ -1489,7 +1620,6 @@ const getRoleName = (role) => {
 const getRoleType = (role) => {
   const typeMap = {
     ADMIN: 'danger',
-    MODERATOR: 'warning',
     USER: 'info'
   }
   return typeMap[role] || ''
@@ -1566,6 +1696,8 @@ watch(activeTab, (newTab) => {
     loadOpLogs()
   } else if (newTab === 'appeals' && appeals.value.length === 0) {
     loadAppeals()
+  } else if (newTab === 'reports' && reports.value.length === 0) {
+    loadReports()
   } else if (newTab === 'audit' && auditSubTab.value === 'published' && publishedPosts.value.length === 0) {
     loadPublishedPosts()
   } else if (newTab === 'sensitive-words' && sensitiveWords.value.length === 0) {

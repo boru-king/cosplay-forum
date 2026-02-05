@@ -43,6 +43,16 @@
           >
             删除
           </el-button>
+          <el-button
+            text
+            size="small"
+            type="warning"
+            @click="$emit('report', reply)"
+            v-if="userStore.token && userStore.userInfo?.id !== reply.userId"
+          >
+            <el-icon><Warning /></el-icon>
+            举报
+          </el-button>
         </div>
         </div>
       </div>
@@ -92,6 +102,7 @@
         @cancel-reply="$emit('cancel-reply')"
         @delete="$emit('delete', $event)"
         @like="$emit('like', $event)"
+        @report="$emit('report', $event)"
         @update:reply-content="$emit('update:reply-content', $event)"
       />
     </div>
@@ -100,7 +111,7 @@
 
 <script setup>
 import { useUserStore } from '@/stores/user'
-import { Goods } from '@element-plus/icons-vue'
+import { Goods, Warning } from '@element-plus/icons-vue'
 
 const props = defineProps({
   replies: {
@@ -131,7 +142,7 @@ const props = defineProps({
 
 const userStore = useUserStore()
 
-const emit = defineEmits(['reply', 'submit-reply', 'cancel-reply', 'delete', 'like', 'reply-input', 'update:reply-content'])
+const emit = defineEmits(['reply', 'submit-reply', 'cancel-reply', 'delete', 'like', 'reply-input', 'update:reply-content', 'report'])
 
 const handleInput = (value) => {
   emit('update:reply-content', value)
