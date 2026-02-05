@@ -87,7 +87,7 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
     }
 
     @Override
-    public String login(LoginRequest request) {
+    public String login(LoginRequest request, String ip, String ua) {
         User user = this.getOne(new LambdaQueryWrapper<User>()
                 .eq(User::getUsername, request.getAccount())
                 .or()
@@ -101,6 +101,9 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
         if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
             throw new BusinessException(ErrorCode.PASSWORD_INCORRECT);
         }
+        user.setLastLoginAt(java.time.LocalDateTime.now());
+        user.setLastLoginIp(ip);
+        this.updateById(user);
         return jwtUtil.generateToken(user.getUsername(), Map.of("uid", user.getId()));
     }
 
@@ -337,4 +340,3 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
         );
     }
 }
-

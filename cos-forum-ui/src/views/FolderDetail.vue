@@ -36,6 +36,7 @@
           v-if="folderId"
           :folder-id="folderId" 
           :folder-mode="true"
+          layout="feed"
         />
       </el-card>
     </div>

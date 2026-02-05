@@ -49,13 +49,6 @@
                 </el-button>
               </div>
             </div>
-            <PostList 
-              :folder-id="folder.id" 
-              :folder-mode="true"
-              :preview-limit="3"
-              :folder-detail-url="`/favorites/folder/${folder.id}`"
-              :key="`folder-${folder.id}`"
-            />
           </div>
         </div>
       </el-card>

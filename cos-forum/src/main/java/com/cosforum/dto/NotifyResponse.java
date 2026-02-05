@@ -19,5 +19,6 @@ public class NotifyResponse {
     private Long refId;
     private String content;
     private Integer isRead;
+    private Integer appealStatus; // 申诉状态：0待处理 1已通过 2已驳回，null表示未申诉
     private LocalDateTime createdAt;
 }

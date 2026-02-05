@@ -11,7 +11,7 @@ public interface AuthUserService extends UserDetailsService {
 
     Long register(RegisterRequest request);
 
-    String login(LoginRequest request);
+    String login(LoginRequest request, String ip, String ua);
 
     UserProfileResponse getProfile(String username);
 

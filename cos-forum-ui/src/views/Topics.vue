@@ -7,7 +7,6 @@
           <div class="main-content">
             <!-- 版块标签 -->
             <el-tabs v-model="activeSection" @tab-change="handleSectionChange" style="margin-bottom: 20px;">
-              <el-tab-pane label="全部" name=""></el-tab-pane>
               <el-tab-pane label="技巧" name="技巧"></el-tab-pane>
               <el-tab-pane label="妆造" name="妆造"></el-tab-pane>
               <el-tab-pane label="展会" name="展会"></el-tab-pane>
@@ -15,7 +14,7 @@
             </el-tabs>
 
             <!-- 话题列表（仅在"全部"标签下显示，且仅当有话题时显示） -->
-            <div class="topics-list" v-loading="loading" v-if="!activeSection && topics.length > 0">
+            <div class="topics-list" v-loading="loading" v-if="topics.length > 0">
               <el-card
                 v-for="topic in topics"
                 :key="topic.id"
@@ -62,7 +61,7 @@
                   {{ activeSection ? getSectionName(activeSection) + ' - 作品展示' : '全部作品展示' }}
                 </span>
               </el-divider>
-              <PostList :section="activeSection || null" />
+              <PostList :section="activeSection || null" layout="feed" />
             </div>
           </div>
         </el-col>
@@ -121,8 +120,7 @@ import { ElMessage } from 'element-plus'
 import { Top, Star } from '@element-plus/icons-vue'
 
 const router = useRouter()
-
-const activeSection = ref('')
+const activeSection = ref('技巧')
 const topics = ref([])
 const pinnedPosts = ref([])
 const featuredPosts = ref([])

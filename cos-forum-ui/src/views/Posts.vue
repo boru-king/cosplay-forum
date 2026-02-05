@@ -152,6 +152,7 @@
         ref="postListRef"
         :authorId="authorId"
         :queryParams="queryParams"
+        layout="feed"
       />
     </div>
   </div>

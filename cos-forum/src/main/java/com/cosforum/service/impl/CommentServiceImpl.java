@@ -125,9 +125,10 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
         if (parentId == 0) {
             comment.setRootId(comment.getId());
             this.updateById(comment);
-            // 更新作品的评论数（只统计顶级评论）
-            postService.incrementCommentCount(request.getPostId());
         }
+
+        // 更新作品的评论数（包括顶级评论和回复）
+        postService.incrementCommentCount(request.getPostId());
 
         // 发送通知
         sendCommentNotifications(comment, post, userId);
@@ -200,12 +201,51 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
 
-        comment.setStatus(2); // 2表示已删除（数据库设计：0正常 1隐藏 2删除）
-        this.updateById(comment);
+        // 收集所有需要删除的评论ID（包括自身和所有子回复）
+        Set<Long> commentsToDelete = new HashSet<>();
+        commentsToDelete.add(commentId);
+        collectDescendants(commentId, commentsToDelete);
 
-        // 更新作品的评论数（只统计顶级评论）
-        if (comment.getParentId() == null || comment.getParentId() == 0) {
-            postService.decrementCommentCount(comment.getPostId());
+        // 统计并删除
+        long countToRemove = 0;
+        long likesToRemove = 0;
+        List<Comment> allComments = this.listByIds(commentsToDelete);
+
+        for (Comment c : allComments) {
+             // 只有当前未删除的才计算在内
+             if (c.getStatus() == 0) {
+                 countToRemove++;
+                 if (c.getLikeCount() != null) {
+                     likesToRemove += c.getLikeCount();
+                 }
+                 // 标记删除
+                 c.setStatus(2);
+                 this.updateById(c);
+             }
+        }
+        
+        // 更新作品统计数据
+        if (post != null && countToRemove > 0) {
+            post.setLikeCount(Math.max(0, post.getLikeCount() - likesToRemove));
+            post.setCommentCount(Math.max(0, post.getCommentCount() - countToRemove));
+            postMapper.updateById(post);
+            // 重新计算热度分
+            postService.calculateHotScore(post.getId());
+        }
+    }
+
+    /**
+     * 递归收集所有子回复ID
+     */
+    private void collectDescendants(Long parentId, Set<Long> results) {
+        LambdaQueryWrapper<Comment> wrapper = new LambdaQueryWrapper<Comment>()
+                .eq(Comment::getParentId, parentId)
+                .ne(Comment::getStatus, 2); // 只查找未删除的
+        List<Comment> children = this.list(wrapper);
+        
+        for (Comment child : children) {
+            results.add(child.getId());
+            collectDescendants(child.getId(), results);
         }
     }
 

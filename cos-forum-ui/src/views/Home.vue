@@ -5,8 +5,8 @@
       <el-row :gutter="20">
         <el-col :span="18">
           <div class="main-content">
-            <h2>最新作品</h2>
-            <PostList :query-params="{ pageSize: 6 }" :preview-limit="6" />
+          
+            <PostList :query-params="{ sortBy: 'random', pageSize: 6 }" :preview-limit="6" layout="feed" />
           </div>
         </el-col>
         <el-col :span="6">

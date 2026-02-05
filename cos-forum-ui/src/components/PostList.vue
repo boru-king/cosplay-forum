@@ -15,93 +15,139 @@
         <div v-if="posts.length === 0" class="empty">
           <el-empty description="暂无作品" />
         </div>
-        <div v-else class="post-grid">
+        <div v-else :class="layout === 'feed' ? 'post-feed' : 'post-grid'">
           <el-card
             v-for="post in displayedPosts"
             :key="post.id"
-            class="post-card"
+            :class="layout === 'feed' ? 'post-feed-card' : 'post-card'"
             shadow="hover"
             @click="router.push(`/posts/${post.id}`)"
           >
-            <div class="post-image">
-              <div v-if="!post.cover && (!post.images || post.images.length === 0)" class="image-slot">
-                <el-icon class="placeholder-icon"><Picture /></el-icon>
-                <span class="placeholder-text">暂无图片</span>
+            <template v-if="layout === 'grid'">
+              <div class="post-image">
+                <div v-if="!post.cover && (!post.images || post.images.length === 0)" class="image-slot">
+                  <el-icon class="placeholder-icon"><Picture /></el-icon>
+                  <span class="placeholder-text">暂无图片</span>
+                </div>
+                <el-image
+                  v-else
+                  :src="post.cover || (post.images && post.images[0])"
+                  fit="cover"
+                  :lazy="true"
+                >
+                  <template #error>
+                    <div class="image-slot">
+                      <el-icon class="placeholder-icon"><Picture /></el-icon>
+                      <span class="placeholder-text">暂无图片</span>
+                    </div>
+                  </template>
+                </el-image>
               </div>
-              <el-image
-                v-else
-                :src="post.cover || (post.images && post.images[0])"
-                fit="cover"
-                :lazy="true"
-              >
-                <template #error>
-                  <div class="image-slot">
-                    <el-icon class="placeholder-icon"><Picture /></el-icon>
-                    <span class="placeholder-text">暂无图片</span>
+              <div class="post-info">
+                <div class="post-title-row">
+                  <h3 class="post-title">{{ post.title }}</h3>
+                  <div v-if="isModerator" class="moderator-actions" @click.stop>
+                    <el-dropdown trigger="click" @command="handleModeratorAction">
+                      <el-button type="text" size="small" circle>
+                        <el-icon><MoreFilled /></el-icon>
+                      </el-button>
+                      <template #dropdown>
+                        <el-dropdown-menu>
+                          <el-dropdown-item 
+                            :command="{ action: post.isPinned ? 'unpin' : 'pin', postId: post.id }"
+                          >
+                            {{ post.isPinned ? '取消置顶' : '置顶' }}
+                          </el-dropdown-item>
+                          <el-dropdown-item 
+                            :command="{ action: post.isFeatured ? 'unfeature' : 'feature', postId: post.id }"
+                          >
+                            {{ post.isFeatured ? '取消精华' : '设为精华' }}
+                          </el-dropdown-item>
+                        </el-dropdown-menu>
+                      </template>
+                    </el-dropdown>
                   </div>
-                </template>
-              </el-image>
-            </div>
-            <div class="post-info">
-              <div class="post-title-row">
-                <h3 class="post-title">{{ post.title }}</h3>
-                <div v-if="isModerator" class="moderator-actions" @click.stop>
-                  <el-dropdown trigger="click" @command="handleModeratorAction">
-                    <el-button type="text" size="small" circle>
-                      <el-icon><MoreFilled /></el-icon>
-                    </el-button>
-                    <template #dropdown>
-                      <el-dropdown-menu>
-                        <el-dropdown-item 
-                          :command="{ action: post.isPinned ? 'unpin' : 'pin', postId: post.id }"
-                        >
-                          {{ post.isPinned ? '取消置顶' : '置顶' }}
-                        </el-dropdown-item>
-                        <el-dropdown-item 
-                          :command="{ action: post.isFeatured ? 'unfeature' : 'feature', postId: post.id }"
-                        >
-                          {{ post.isFeatured ? '取消精华' : '设为精华' }}
-                        </el-dropdown-item>
-                      </el-dropdown-menu>
-                    </template>
-                  </el-dropdown>
+                </div>
+                <div class="post-tags">
+                  <el-tag v-if="post.isPinned" type="danger" size="small" style="margin-right: 4px;">
+                    <el-icon><Top /></el-icon> 置顶
+                  </el-tag>
+                  <el-tag v-if="post.isFeatured" type="warning" size="small" style="margin-right: 4px;">
+                    <el-icon><Star /></el-icon> 精华
+                  </el-tag>
+                  <el-tag 
+                    v-if="isOwnPost(post) && post.auditStatus !== undefined" 
+                    :type="getAuditStatusType(post.auditStatus)" 
+                    size="small"
+                  >
+                    {{ getAuditStatusText(post.auditStatus) }}
+                  </el-tag>
+                </div>
+                <div class="post-meta">
+                  <el-avatar 
+                    :src="post.authorAvatar" 
+                    :size="24" 
+                    class="author-avatar"
+                    @click.stop="goToUserProfile(post.authorId)"
+                  />
+                  <span 
+                    class="author-name" 
+                    @click.stop="goToUserProfile(post.authorId)"
+                  >
+                    {{ post.authorNickname || post.authorName }}
+                  </span>
+                  <span class="post-stats">
+                    <el-icon><View /></el-icon> {{ post.viewCount }}
+                    <el-icon><Goods /></el-icon> {{ post.likeCount }}
+                  </span>
                 </div>
               </div>
-              <div class="post-tags">
-                <el-tag v-if="post.isPinned" type="danger" size="small" style="margin-right: 4px;">
-                  <el-icon><Top /></el-icon> 置顶
-                </el-tag>
-                <el-tag v-if="post.isFeatured" type="warning" size="small" style="margin-right: 4px;">
-                  <el-icon><Star /></el-icon> 精华
-                </el-tag>
-                <!-- 显示审核状态（仅在自己的作品列表中显示） -->
-                <el-tag 
-                  v-if="isOwnPost(post) && post.auditStatus !== undefined" 
-                  :type="getAuditStatusType(post.auditStatus)" 
-                  size="small"
-                >
-                  {{ getAuditStatusText(post.auditStatus) }}
-                </el-tag>
+            </template>
+            <template v-else>
+              <div class="feed-header" @click.stop>
+                <el-avatar :src="post.authorAvatar" :size="36" class="author-avatar" />
+                <div class="feed-author">
+                  <div class="name" @click="goToUserProfile(post.authorId)">
+                    {{ post.authorNickname || post.authorName }}
+                  </div>
+                  <div class="time">{{ formatTime(post.createdAt) }}</div>
+                </div>
               </div>
-              <div class="post-meta">
-                <el-avatar 
-                  :src="post.authorAvatar" 
-                  :size="24" 
-                  class="author-avatar"
-                  @click.stop="goToUserProfile(post.authorId)"
-                />
-                <span 
-                  class="author-name" 
-                  @click.stop="goToUserProfile(post.authorId)"
-                >
-                  {{ post.authorNickname || post.authorName }}
-                </span>
-                <span class="post-stats">
-                  <el-icon><View /></el-icon> {{ post.viewCount }}
-                  <el-icon><Goods /></el-icon> {{ post.likeCount }}
-                </span>
+              <div class="feed-content">
+                <div v-if="post.title" class="feed-title">
+                  <el-tag v-if="post.isPinned" type="danger" size="small" style="margin-right: 8px;">
+                    <el-icon><Top /></el-icon> 置顶
+                  </el-tag>
+                  <el-tag v-if="post.isFeatured" type="warning" size="small" style="margin-right: 8px;">
+                    <el-icon><Star /></el-icon> 精华
+                  </el-tag>
+                  {{ post.title }}
+                </div>
+                <div v-if="post.content" class="feed-text">
+                  <span>{{ truncateText(post.content, 180) }}</span>
+                  <el-link type="primary" v-if="post.content && post.content.length > 180" @click.stop="router.push(`/posts/${post.id}`)">全文</el-link>
+                </div>
+                <div v-if="post.images && post.images.length > 0" class="feed-images">
+                  <div class="image-grid">
+                    <el-image
+                      v-for="(img, idx) in post.images.slice(0, 3)"
+                      :key="idx"
+                      :src="img"
+                      fit="cover"
+                      :lazy="true"
+                      class="grid-image"
+                      @click.stop="router.push(`/posts/${post.id}`)"
+                    />
+                  </div>
+                </div>
               </div>
-            </div>
+              <div class="feed-actions" @click.stop>
+                <span class="stat"><el-icon><View /></el-icon> {{ post.viewCount }}</span>
+                <span class="stat"><el-icon><Goods /></el-icon> {{ post.likeCount }}</span>
+                <span class="stat"><el-icon><ChatDotRound /></el-icon> {{ post.commentCount }}</span>
+                <span class="stat"><el-icon><Star /></el-icon> {{ post.favCount }}</span>
+              </div>
+            </template>
           </el-card>
         </div>
         <div v-if="hasMore" class="view-more">
@@ -136,7 +182,7 @@ import { useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { postApi } from '@/api/post'
 import { ElMessage } from 'element-plus'
-import { View, Goods, ArrowRight, Picture, Top, Star, MoreFilled } from '@element-plus/icons-vue'
+import { View, Goods, ArrowRight, Picture, Top, Star, MoreFilled, ChatDotRound } from '@element-plus/icons-vue'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -250,6 +296,10 @@ const props = defineProps({
   section: {
     type: String,
     default: null
+  },
+  layout: {
+    type: String,
+    default: 'grid'
   }
 })
 
@@ -398,6 +448,17 @@ const handleViewAll = () => {
 onMounted(() => {
   loadPosts()
 })
+
+const truncateText = (text, maxLen) => {
+  if (!text) return ''
+  return text.length > maxLen ? text.slice(0, maxLen) + '...' : text
+}
+
+const formatTime = (time) => {
+  if (!time) return ''
+  const date = new Date(time)
+  return date.toLocaleString('zh-CN')
+}
 </script>
 
 <style scoped>
@@ -545,5 +606,62 @@ onMounted(() => {
   padding: 40px;
   text-align: center;
 }
-</style>
 
+/* Feed layout */
+.post-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.post-feed-card {
+  cursor: default;
+}
+.feed-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px 0;
+}
+.feed-author .name {
+  font-weight: 600;
+}
+.feed-author .time {
+  color: #909399;
+  font-size: 12px;
+}
+.feed-content {
+  padding: 8px 12px;
+}
+.feed-title {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.feed-text {
+  line-height: 1.6;
+  margin-bottom: 8px;
+}
+.feed-images .image-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.grid-image {
+  width: 100%;
+  height: 120px;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.feed-actions {
+  display: flex;
+  gap: 16px;
+  color: #909399;
+  font-size: 13px;
+  padding: 0 12px 8px;
+}
+.feed-actions .stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+</style>

@@ -83,6 +83,13 @@ public class InteractionServiceImpl implements InteractionService {
             // 取消点赞
             commentLikeMapper.deleteById(existing);
             comment.setLikeCount(Math.max(0, comment.getLikeCount() - 1));
+            
+            // 同时减少作品的点赞数
+            Post post = postMapper.selectById(comment.getPostId());
+            if (post != null) {
+                post.setLikeCount(Math.max(0, post.getLikeCount() - 1));
+                postMapper.updateById(post);
+            }
         } else {
             // 添加点赞
             CommentLike commentLike = new CommentLike();
@@ -90,6 +97,13 @@ public class InteractionServiceImpl implements InteractionService {
             commentLike.setUserId(userId);
             commentLikeMapper.insert(commentLike);
             comment.setLikeCount(comment.getLikeCount() + 1);
+            
+            // 同时增加作品的点赞数
+            Post post = postMapper.selectById(comment.getPostId());
+            if (post != null) {
+                post.setLikeCount(post.getLikeCount() + 1);
+                postMapper.updateById(post);
+            }
         }
         commentMapper.updateById(comment);
     }

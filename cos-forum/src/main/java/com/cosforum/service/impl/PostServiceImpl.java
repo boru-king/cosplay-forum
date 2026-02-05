@@ -12,6 +12,7 @@ import com.cosforum.mapper.*;
 import com.cosforum.service.PostService;
 import com.cosforum.service.TagService;
 import com.cosforum.service.TopicService;
+import com.cosforum.service.RoleService;
 import com.cosforum.util.ImageWatermarkUtil;
 import com.cosforum.util.SensitiveWordFilter;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -45,6 +46,7 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
     private final SensitiveWordFilter sensitiveWordFilter;
     private final ImageWatermarkUtil imageWatermarkUtil;
     private final PunishMapper punishMapper;
+    private final RoleService roleService;
 
     @org.springframework.beans.factory.annotation.Value("${file.upload.path:./uploads}")
     private String uploadPath;
@@ -55,7 +57,7 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
                           TopicPostMapper topicPostMapper, CommentMapper commentMapper,
                           PostMapper postMapper, ObjectMapper objectMapper,
                           SensitiveWordFilter sensitiveWordFilter, ImageWatermarkUtil imageWatermarkUtil,
-                          PunishMapper punishMapper) {
+                          PunishMapper punishMapper, RoleService roleService) {
         this.userMapper = userMapper;
         this.tagService = tagService;
         this.tagMapper = tagMapper;
@@ -70,6 +72,7 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
         this.sensitiveWordFilter = sensitiveWordFilter;
         this.imageWatermarkUtil = imageWatermarkUtil;
         this.punishMapper = punishMapper;
+        this.roleService = roleService;
     }
 
     @Override
@@ -132,7 +135,12 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
         post.setSection(request.getSection()); // 设置展区
         post.setWatermarkFlag(request.getWatermarkFlag() != null && request.getWatermarkFlag() ? 1 : 0);
         post.setStatus(request.getStatus() != null ? request.getStatus() : 0); // 发布时status=0（正常状态）
-        post.setAuditStatus(0); // 0待审核，需要管理员审核通过后才能发布
+        boolean isAdmin = false;
+        try {
+            List<String> roleCodes = roleService.getUserRoleCodes(authorId);
+            isAdmin = roleCodes != null && roleCodes.contains("ADMIN");
+        } catch (Exception ignored) {}
+        post.setAuditStatus(isAdmin ? 1 : 0);
 
         // 处理图片列表
         if (request.getImages() != null && !request.getImages().isEmpty()) {
@@ -485,16 +493,22 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
             }
         }
 
-        // 排序：置顶优先，然后按指定排序
+        // 排序
         if ("hot".equals(request.getSortBy())) {
-            wrapper.orderByDesc(Post::getIsPinned) // 置顶优先
-                    .orderByDesc(Post::getHotScore);
+            wrapper.orderByDesc(Post::getIsPinned)
+                   .orderByDesc(Post::getHotScore);
         } else if ("like".equals(request.getSortBy())) {
-            wrapper.orderByDesc(Post::getIsPinned) // 置顶优先
-                    .orderByDesc(Post::getLikeCount);
+            wrapper.orderByDesc(Post::getIsPinned)
+                   .orderByDesc(Post::getLikeCount);
+        } else if ("random".equals(request.getSortBy())) {
+            // 随机推荐，不优先置顶，纯随机
+            wrapper.last("ORDER BY RAND()");
         } else {
-            wrapper.orderByDesc(Post::getIsPinned) // 置顶优先
-                    .orderByDesc(Post::getCreatedAt);
+            // 如果是版区筛选，优先显示置顶
+            if (StringUtils.hasText(request.getSection())) {
+                wrapper.orderByDesc(Post::getIsPinned);
+            }
+            wrapper.orderByDesc(Post::getCreatedAt);
         }
 
         IPage<Post> postPage = this.page(page, wrapper);
@@ -841,76 +855,73 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
 
     @Override
     public IPage<PostResponse> getUserFavorites(Long userId, Integer page, Integer pageSize) {
-        Page<Post> postPage = new Page<>(page, pageSize);
-        
-        // 先查询用户收藏的所有作品ID
-        List<FavoriteItem> favoriteItems = favoriteItemMapper.selectList(
+        // 先按收藏时间对收藏项分页
+        Page<FavoriteItem> itemPage = new Page<>(page, pageSize);
+        IPage<FavoriteItem> favoritePage = favoriteItemMapper.selectPage(
+                itemPage,
                 new LambdaQueryWrapper<FavoriteItem>()
                         .eq(FavoriteItem::getUserId, userId)
                         .orderByDesc(FavoriteItem::getCreatedAt));
         
-        if (favoriteItems.isEmpty()) {
+        if (favoritePage.getRecords().isEmpty()) {
             return new Page<>(page, pageSize);
         }
         
-        List<Long> postIds = favoriteItems.stream()
-                .map(FavoriteItem::getPostId)
-                .collect(Collectors.toList());
+        // 本页收藏的postId顺序（按收藏时间降序）
+        List<FavoriteItem> pageItems = favoritePage.getRecords();
+        List<Long> postIds = pageItems.stream().map(FavoriteItem::getPostId).collect(Collectors.toList());
         
-        // 查询这些作品
-        LambdaQueryWrapper<Post> wrapper = new LambdaQueryWrapper<Post>()
+        // 查询这些作品（不改变顺序）
+        List<Post> posts = this.list(new LambdaQueryWrapper<Post>()
                 .in(Post::getId, postIds)
-                .eq(Post::getStatus, 0) // 只查询正常状态的作品
-                .eq(Post::getAuditStatus, 1) // 只查询已通过审核的作品
-                .orderByDesc(Post::getCreatedAt);
+                .eq(Post::getStatus, 0)
+                .eq(Post::getAuditStatus, 1));
         
-        IPage<Post> pageResult = this.page(postPage, wrapper);
-        
-        // 转换为PostResponse
-        List<PostResponse> responses = pageResult.getRecords().stream()
-                .map(post -> buildPostResponse(post, userId))
+        // 映射并按收藏时间顺序排序
+        Map<Long, Post> postMap = posts.stream().collect(Collectors.toMap(Post::getId, p -> p));
+        List<PostResponse> orderedResponses = pageItems.stream()
+                .map(fi -> postMap.get(fi.getPostId()))
+                .filter(Objects::nonNull)
+                .map(p -> buildPostResponse(p, userId))
                 .collect(Collectors.toList());
         
-        Page<PostResponse> responsePage = new Page<>(pageResult.getCurrent(), pageResult.getSize(), pageResult.getTotal());
-        responsePage.setRecords(responses);
+        Page<PostResponse> responsePage = new Page<>(favoritePage.getCurrent(), favoritePage.getSize(), favoritePage.getTotal());
+        responsePage.setRecords(orderedResponses);
         return responsePage;
     }
 
     @Override
     public IPage<PostResponse> getFavoritesByFolder(Long userId, Long folderId, Integer page, Integer pageSize) {
-        Page<Post> postPage = new Page<>(page, pageSize);
-        
-        // 先查询该收藏夹中的所有作品ID
-        List<FavoriteItem> favoriteItems = favoriteItemMapper.selectList(
+        // 先按收藏时间对收藏项分页（限定收藏夹）
+        Page<FavoriteItem> itemPage = new Page<>(page, pageSize);
+        IPage<FavoriteItem> favoritePage = favoriteItemMapper.selectPage(
+                itemPage,
                 new LambdaQueryWrapper<FavoriteItem>()
                         .eq(FavoriteItem::getUserId, userId)
                         .eq(FavoriteItem::getFolderId, folderId)
                         .orderByDesc(FavoriteItem::getCreatedAt));
         
-        if (favoriteItems.isEmpty()) {
+        if (favoritePage.getRecords().isEmpty()) {
             return new Page<>(page, pageSize);
         }
         
-        List<Long> postIds = favoriteItems.stream()
-                .map(FavoriteItem::getPostId)
-                .collect(Collectors.toList());
+        List<FavoriteItem> pageItems = favoritePage.getRecords();
+        List<Long> postIds = pageItems.stream().map(FavoriteItem::getPostId).collect(Collectors.toList());
         
-        // 查询这些作品
-        LambdaQueryWrapper<Post> wrapper = new LambdaQueryWrapper<Post>()
+        List<Post> posts = this.list(new LambdaQueryWrapper<Post>()
                 .in(Post::getId, postIds)
-                .eq(Post::getStatus, 0) // 只查询正常状态的作品
-                .eq(Post::getAuditStatus, 1) // 只查询已通过审核的作品
-                .orderByDesc(Post::getCreatedAt);
+                .eq(Post::getStatus, 0)
+                .eq(Post::getAuditStatus, 1));
         
-        IPage<Post> pageResult = this.page(postPage, wrapper);
-        
-        // 转换为PostResponse
-        List<PostResponse> responses = pageResult.getRecords().stream()
-                .map(post -> buildPostResponse(post, userId))
+        Map<Long, Post> postMap = posts.stream().collect(Collectors.toMap(Post::getId, p -> p));
+        List<PostResponse> orderedResponses = pageItems.stream()
+                .map(fi -> postMap.get(fi.getPostId()))
+                .filter(Objects::nonNull)
+                .map(p -> buildPostResponse(p, userId))
                 .collect(Collectors.toList());
         
-        Page<PostResponse> responsePage = new Page<>(pageResult.getCurrent(), pageResult.getSize(), pageResult.getTotal());
-        responsePage.setRecords(responses);
+        Page<PostResponse> responsePage = new Page<>(favoritePage.getCurrent(), favoritePage.getSize(), favoritePage.getTotal());
+        responsePage.setRecords(orderedResponses);
         return responsePage;
     }
 

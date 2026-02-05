@@ -32,7 +32,15 @@
           </template>
         </el-alert>
         <div class="post-header">
-          <h1>{{ post.title }}</h1>
+          <h1 class="post-title">
+            <el-tag v-if="post.isPinned" type="danger" size="large" effect="dark" style="margin-right: 12px; vertical-align: middle;">
+              <el-icon><Top /></el-icon> 置顶
+            </el-tag>
+            <el-tag v-if="post.isFeatured" type="warning" size="large" effect="dark" style="margin-right: 12px; vertical-align: middle;">
+              <el-icon><Star /></el-icon> 精华
+            </el-tag>
+            <span style="vertical-align: middle;">{{ post.title }}</span>
+          </h1>
           <div class="post-meta">
             <el-avatar 
               :src="post.authorAvatar" 
@@ -45,6 +53,22 @@
               <div class="post-time">{{ formatTime(post.createdAt) }}</div>
             </div>
             <div class="post-actions">
+              <el-button
+                v-if="isAdmin"
+                :type="post.isPinned ? 'danger' : 'default'"
+                @click="handlePin"
+              >
+                <el-icon><Top /></el-icon>
+                {{ post.isPinned ? '取消置顶' : '置顶' }}
+              </el-button>
+              <el-button
+                v-if="isAdmin"
+                :type="post.isFeatured ? 'warning' : 'default'"
+                @click="handleFeature"
+              >
+                <el-icon><Star /></el-icon>
+                {{ post.isFeatured ? '取消精华' : '精华' }}
+              </el-button>
               <el-button
                 :type="post.isLiked ? 'danger' : 'default'"
                 @click="handleLike"
@@ -178,7 +202,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { postApi } from '@/api/post'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { View, Goods, Star, ChatDotRound, Plus, Delete } from '@element-plus/icons-vue'
+import { View, Goods, Star, ChatDotRound, Plus, Delete, Top } from '@element-plus/icons-vue'
 import Header from '@/components/Header.vue'
 import CommentList from '@/components/CommentList.vue'
 import request from '@/utils/request'
@@ -191,6 +215,11 @@ const post = ref(null)
 // 判断是否是自己的作品
 const isOwnPost = computed(() => {
   return post.value && userStore.userInfo && post.value.authorId === userStore.userInfo.id
+})
+
+// 判断是否为管理员
+const isAdmin = computed(() => {
+  return userStore.userInfo && userStore.userInfo.roles && userStore.userInfo.roles.includes('ADMIN')
 })
 
 const allTags = computed(() => {
@@ -223,6 +252,42 @@ const handleLike = async () => {
     post.value.likeCount += post.value.isLiked ? 1 : -1
   } catch (error) {
     console.error('点赞失败:', error)
+  }
+}
+
+const handlePin = async () => {
+  if (!post.value) return
+  try {
+    if (post.value.isPinned) {
+      await postApi.unpinPost(post.value.id)
+      post.value.isPinned = false
+      ElMessage.success('已取消置顶')
+    } else {
+      await postApi.pinPost(post.value.id)
+      post.value.isPinned = true
+      ElMessage.success('已置顶')
+    }
+  } catch (error) {
+    console.error('操作失败:', error)
+    ElMessage.error('操作失败')
+  }
+}
+
+const handleFeature = async () => {
+  if (!post.value) return
+  try {
+    if (post.value.isFeatured) {
+      await postApi.unfeaturePost(post.value.id)
+      post.value.isFeatured = false
+      ElMessage.success('已取消精华')
+    } else {
+      await postApi.featurePost(post.value.id)
+      post.value.isFeatured = true
+      ElMessage.success('已设为精华')
+    }
+  } catch (error) {
+    console.error('操作失败:', error)
+    ElMessage.error('操作失败')
   }
 }
 

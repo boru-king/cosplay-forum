@@ -54,7 +54,7 @@
             name="posts"
           >
             <div class="tab-content">
-              <PostList :author-id="userInfo.id" />
+              <PostList :author-id="userInfo.id" layout="feed" />
             </div>
           </el-tab-pane>
           <el-tab-pane 
@@ -86,13 +86,6 @@
                     </h4>
                     <p v-if="folder.description" class="folder-description">{{ folder.description }}</p>
                   </div>
-                  <PostList 
-                    :folder-id="folder.id" 
-                    :folder-mode="true"
-                    :preview-limit="getPreviewLimit"
-                    :folder-detail-url="`/favorites/folder/${folder.id}`"
-                    :key="`folder-${folder.id}`"
-                  />
                 </div>
               </div>
             </div>
@@ -104,7 +97,7 @@
       <div v-else>
         <div class="user-posts" v-if="isOwnProfile || homepageConfig.showRecentPosts">
           <h3>{{ isOwnProfile ? '我的作品' : 'TA的作品' }}</h3>
-          <PostList :author-id="userInfo.id" />
+          <PostList :author-id="userInfo.id" layout="feed" />
         </div>
         <div class="user-favorites" v-if="isOwnProfile || homepageConfig.showFavorites">
           <h3>{{ isOwnProfile ? '我的收藏' : 'TA的收藏' }}</h3>
@@ -131,13 +124,6 @@
                 </h4>
                 <p v-if="folder.description" class="folder-description">{{ folder.description }}</p>
               </div>
-              <PostList 
-                :folder-id="folder.id" 
-                :folder-mode="true"
-                :preview-limit="getPreviewLimit"
-                :folder-detail-url="`/favorites/folder/${folder.id}`"
-                :key="`folder-${folder.id}`"
-              />
             </div>
           </div>
         </div>

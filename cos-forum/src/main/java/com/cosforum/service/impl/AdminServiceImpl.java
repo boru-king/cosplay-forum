@@ -1,5 +1,6 @@
 package com.cosforum.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -36,6 +37,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -516,7 +518,7 @@ public class AdminServiceImpl implements AdminService {
 
         // 发送通知给用户
         String notifyContent = String.format("您收到了管理员警告，原因：%s", finalReason);
-        notifyService.sendNotify(userId, "user_warn", null, notifyContent);
+        notifyService.sendNotify(userId, "user_warn", punish.getId(), notifyContent);
 
         // 记录操作日志
         Map<String, Object> detail = new HashMap<>();
@@ -549,7 +551,7 @@ public class AdminServiceImpl implements AdminService {
                 ? String.format("，禁言至 %s", endAt.format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")))
                 : "，永久禁言";
         String notifyContent = String.format("您已被管理员禁言，原因：%s%s", finalReason, muteDuration);
-        notifyService.sendNotify(userId, "user_mute", null, notifyContent);
+        notifyService.sendNotify(userId, "user_mute", punish.getId(), notifyContent);
 
         // 记录操作日志
         Map<String, Object> detail = new HashMap<>();
@@ -630,28 +632,67 @@ public class AdminServiceImpl implements AdminService {
                 .mapToLong(Post::getViewCount)
                 .sum();
 
-        // 热门标签统计（Top 10）
-        Page<Tag> tagPage = new Page<>(1, 10);
-        IPage<Tag> hotTagsPage = tagMapper.selectPage(tagPage, 
-                new LambdaQueryWrapper<Tag>()
-                        .orderByDesc(Tag::getHotScore));
-        List<Tag> hotTags = hotTagsPage.getRecords();
+        // 热门标签统计（Top 10）- 基于真实数据：使用次数最多的标签
+        List<TagStatistic> hotTagStatistics = new ArrayList<>();
         
-        List<TagStatistic> hotTagStatistics = hotTags.stream()
-                .map(tag -> {
-                    // 统计标签使用次数（通过post_tag表）
-                    long usageCount = postTagMapper.selectCount(
-                            new LambdaQueryWrapper<PostTag>()
-                                    .eq(PostTag::getTagId, tag.getId()));
+        // 1. 统计使用次数最多的前10个标签
+        QueryWrapper<PostTag> queryWrapper = new QueryWrapper<>();
+        queryWrapper.select("tag_id", "count(*) as count")
+                .groupBy("tag_id")
+                .orderByDesc("count")
+                .last("LIMIT 10");
+        
+        List<Map<String, Object>> topTagMaps = postTagMapper.selectMaps(queryWrapper);
+        
+        if (topTagMaps != null && !topTagMaps.isEmpty()) {
+            List<Long> tagIds = topTagMaps.stream()
+                    .map(m -> Long.valueOf(m.get("tag_id").toString()))
+                    .collect(Collectors.toList());
+            
+            if (!tagIds.isEmpty()) {
+                // 2. 批量获取标签信息
+                List<Tag> tags = tagMapper.selectBatchIds(tagIds);
+                Map<Long, Tag> tagMap = tags.stream()
+                        .collect(Collectors.toMap(Tag::getId, t -> t));
+                
+                for (Map<String, Object> m : topTagMaps) {
+                    Long tagId = Long.valueOf(m.get("tag_id").toString());
+                    Long usageCount = Long.valueOf(m.get("count").toString());
+                    Tag tag = tagMap.get(tagId);
                     
-                    return TagStatistic.builder()
-                            .name(tag.getName())
-                            .type(tag.getType())
-                            .hotScore(tag.getHotScore())
-                            .usageCount(usageCount)
-                            .build();
-                })
-                .collect(Collectors.toList());
+                    if (tag != null) {
+                        // 3. 计算该标签下所有作品的总热度（真实热度分累加）
+                        // 获取使用该标签的所有作品ID
+                        List<Object> postIdsObj = postTagMapper.selectObjs(
+                                new LambdaQueryWrapper<PostTag>()
+                                        .select(PostTag::getPostId)
+                                        .eq(PostTag::getTagId, tagId));
+                        
+                        long totalHotScore = 0;
+                        if (postIdsObj != null && !postIdsObj.isEmpty()) {
+                             List<Long> postIds = postIdsObj.stream()
+                                    .map(id -> Long.valueOf(id.toString()))
+                                    .collect(Collectors.toList());
+                             
+                             // 批量查询作品热度并累加
+                             List<Post> posts = postMapper.selectBatchIds(postIds);
+                             totalHotScore = posts.stream()
+                                    .mapToLong(p -> p.getHotScore() != null ? p.getHotScore() : 0)
+                                    .sum();
+                        }
+                        
+                        hotTagStatistics.add(TagStatistic.builder()
+                                .name(tag.getName())
+                                .type(tag.getType())
+                                .hotScore(totalHotScore)
+                                .usageCount(usageCount)
+                                .build());
+                    }
+                }
+            }
+        }
+        
+        // 如果没有数据，或者数据不足，可以补充（此处省略，保持真实性）
 
         return StatisticsResponse.builder()
                 .totalUsers(totalUsers)

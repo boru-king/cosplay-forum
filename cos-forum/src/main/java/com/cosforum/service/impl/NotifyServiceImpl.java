@@ -5,7 +5,9 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.cosforum.dto.NotifyResponse;
+import com.cosforum.entity.Appeal;
 import com.cosforum.entity.Notify;
+import com.cosforum.mapper.AppealMapper;
 import com.cosforum.mapper.NotifyMapper;
 import com.cosforum.service.NotifyService;
 import org.springframework.stereotype.Service;
@@ -15,9 +17,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class NotifyServiceImpl implements NotifyService {
 
     private final NotifyMapper notifyMapper;
+    private final AppealMapper appealMapper;
 
-    public NotifyServiceImpl(NotifyMapper notifyMapper) {
+    public NotifyServiceImpl(NotifyMapper notifyMapper, AppealMapper appealMapper) {
         this.notifyMapper = notifyMapper;
+        this.appealMapper = appealMapper;
     }
 
     @Override
@@ -49,6 +53,39 @@ public class NotifyServiceImpl implements NotifyService {
         
         return notifyIPage.convert(notify -> {
             String typeName = getNotifyTypeName(notify.getType());
+            Integer appealStatus = null;
+            
+            // 检查是否有相关申诉
+            if (notify.getRefId() != null) {
+                String targetType = null;
+                Long targetId = notify.getRefId();
+                
+                if ("post_audit_reject".equals(notify.getType()) 
+                        || "post_take_down".equals(notify.getType()) 
+                        || "post_delete".equals(notify.getType())) {
+                    targetType = "post";
+                } else if ("user_warn".equals(notify.getType()) 
+                        || "user_mute".equals(notify.getType())) {
+                    targetType = "punish";
+                } else if ("user_ban".equals(notify.getType())) {
+                    // user_ban 的 refId 现在也是 punishId
+                    targetType = "punish";
+                }
+                
+                if (targetType != null) {
+                    Appeal appeal = appealMapper.selectOne(new LambdaQueryWrapper<Appeal>()
+                            .eq(Appeal::getUserId, userId)
+                            .eq(Appeal::getTargetType, targetType)
+                            .eq(Appeal::getTargetId, targetId)
+                            .orderByDesc(Appeal::getCreatedAt)
+                            .last("LIMIT 1"));
+                    
+                    if (appeal != null) {
+                        appealStatus = appeal.getStatus();
+                    }
+                }
+            }
+
             return NotifyResponse.builder()
                     .id(notify.getId())
                     .userId(notify.getUserId())
@@ -57,6 +94,7 @@ public class NotifyServiceImpl implements NotifyService {
                     .refId(notify.getRefId())
                     .content(notify.getContent())
                     .isRead(notify.getIsRead())
+                    .appealStatus(appealStatus)
                     .createdAt(notify.getCreatedAt())
                     .build();
         });

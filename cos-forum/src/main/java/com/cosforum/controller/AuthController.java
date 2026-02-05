@@ -4,6 +4,7 @@ import com.cosforum.common.ApiResponse;
 import com.cosforum.dto.*;
 import com.cosforum.service.AuthUserService;
 import jakarta.validation.Valid;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -24,8 +25,13 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ApiResponse<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
-        String token = authUserService.login(request);
+    public ApiResponse<LoginResponse> login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest) {
+        String ip = httpRequest.getHeader("X-Forwarded-For");
+        if (ip == null || ip.isBlank()) {
+            ip = httpRequest.getRemoteAddr();
+        }
+        String ua = httpRequest.getHeader("User-Agent");
+        String token = authUserService.login(request, ip, ua);
         UserProfileResponse profile = authUserService.getProfileByAccount(request.getAccount());
         return ApiResponse.success(LoginResponse.builder().token(token).profile(profile).build());
     }

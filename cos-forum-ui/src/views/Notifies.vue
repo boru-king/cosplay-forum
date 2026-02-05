@@ -56,15 +56,23 @@
               >
                 查看评论
               </el-button>
-              <el-button
-                v-if="canAppeal(row)"
-                type="warning"
-                text
-                size="small"
-                @click="handleAppeal(row)"
-              >
-                申诉
-              </el-button>
+              <template v-if="canAppeal(row)">
+                <el-button
+                  v-if="row.appealStatus === null || row.appealStatus === undefined"
+                  type="warning"
+                  text
+                  size="small"
+                  @click="handleAppeal(row)"
+                >
+                  申诉
+                </el-button>
+                <el-tag v-else-if="row.appealStatus === 0" type="warning" size="small">申诉处理中</el-tag>
+                <el-tag v-else-if="row.appealStatus === 1" type="success" size="small">申诉通过</el-tag>
+                <template v-else-if="row.appealStatus === 2">
+                  <el-tag type="danger" size="small" style="margin-right: 5px">申诉驳回</el-tag>
+                  <el-button type="warning" text size="small" @click="handleAppeal(row)">重新申诉</el-button>
+                </template>
+              </template>
             </template>
           </el-table-column>
         </el-table>
