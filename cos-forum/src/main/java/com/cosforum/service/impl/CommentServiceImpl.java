@@ -103,18 +103,18 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
             comment.setFloor(0); // 回复不设置楼层号
         }
         
-        // 敏感词过滤
-        String filteredContent = sensitiveWordFilter.filterSensitiveWords(request.getContent());
-        if (sensitiveWordFilter.containsSensitiveWord(request.getContent())) {
-            // 记录敏感词命中
-            sensitiveWordFilter.findSensitiveWords(request.getContent())
-                    .forEach(sensitiveWordFilter::recordHit);
+        // 敏感词检测
+        List<String> sensitiveWords = sensitiveWordFilter.findSensitiveWords(request.getContent());
+        if (!sensitiveWords.isEmpty()) {
+            List<String> uniqueWords = sensitiveWords.stream().distinct().collect(Collectors.toList());
+            uniqueWords.forEach(sensitiveWordFilter::recordHit);
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED.getCode(), "评论失败，包含违禁词：" + String.join(", ", uniqueWords));
         }
         
         // 解析@用户提醒
-        String atUsersJson = mentionParser.parseAndGetUserIdsJson(filteredContent);
+        String atUsersJson = mentionParser.parseAndGetUserIdsJson(request.getContent());
         
-        comment.setContent(filteredContent);
+        comment.setContent(request.getContent());
         comment.setAtUsers(atUsersJson);
         comment.setStatus(0);
         comment.setLikeCount(0);

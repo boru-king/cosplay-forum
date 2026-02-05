@@ -119,19 +119,27 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
             post.setHotScore(0L);
         }
         
-        // 敏感词过滤
-        String filteredTitle = sensitiveWordFilter.filterSensitiveWords(request.getTitle());
-        String filteredContent = sensitiveWordFilter.filterSensitiveWords(request.getContent());
-        if (sensitiveWordFilter.containsSensitiveWord(request.getTitle()) || 
-            sensitiveWordFilter.containsSensitiveWord(request.getContent())) {
-            // 记录敏感词命中
-            sensitiveWordFilter.findSensitiveWords(request.getTitle() + " " + request.getContent())
-                    .forEach(sensitiveWordFilter::recordHit);
+        // 敏感词检测
+        List<String> sensitiveWords = new ArrayList<>();
+        if (StringUtils.hasText(request.getTitle())) {
+            sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(request.getTitle()));
+        }
+        if (StringUtils.hasText(request.getContent())) {
+            sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(request.getContent()));
         }
         
-        post.setTitle(filteredTitle);
+        if (!sensitiveWords.isEmpty()) {
+            // 去重
+            List<String> uniqueWords = sensitiveWords.stream().distinct().collect(Collectors.toList());
+            // 记录命中
+            uniqueWords.forEach(sensitiveWordFilter::recordHit);
+            // 抛出异常
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED.getCode(), "发布失败，包含违禁词：" + String.join(", ", uniqueWords));
+        }
+        
+        post.setTitle(request.getTitle());
         post.setCover(request.getCover());
-        post.setContent(filteredContent);
+        post.setContent(request.getContent());
         post.setSection(request.getSection()); // 设置展区
         post.setWatermarkFlag(request.getWatermarkFlag() != null && request.getWatermarkFlag() ? 1 : 0);
         post.setStatus(request.getStatus() != null ? request.getStatus() : 0); // 发布时status=0（正常状态）
@@ -191,25 +199,29 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
 
-        // 敏感词过滤
+        // 敏感词检测
+        List<String> sensitiveWords = new ArrayList<>();
         if (StringUtils.hasText(request.getTitle())) {
-            String filteredTitle = sensitiveWordFilter.filterSensitiveWords(request.getTitle());
-            post.setTitle(filteredTitle);
-            if (sensitiveWordFilter.containsSensitiveWord(request.getTitle())) {
-                sensitiveWordFilter.findSensitiveWords(request.getTitle())
-                        .forEach(sensitiveWordFilter::recordHit);
-            }
+            sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(request.getTitle()));
+        }
+        if (request.getContent() != null && StringUtils.hasText(request.getContent())) {
+            sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(request.getContent()));
+        }
+
+        if (!sensitiveWords.isEmpty()) {
+            List<String> uniqueWords = sensitiveWords.stream().distinct().collect(Collectors.toList());
+            uniqueWords.forEach(sensitiveWordFilter::recordHit);
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED.getCode(), "修改失败，包含违禁词：" + String.join(", ", uniqueWords));
+        }
+
+        if (StringUtils.hasText(request.getTitle())) {
+            post.setTitle(request.getTitle());
         }
         if (request.getCover() != null) {
             post.setCover(request.getCover());
         }
         if (request.getContent() != null) {
-            String filteredContent = sensitiveWordFilter.filterSensitiveWords(request.getContent());
-            post.setContent(filteredContent);
-            if (sensitiveWordFilter.containsSensitiveWord(request.getContent())) {
-                sensitiveWordFilter.findSensitiveWords(request.getContent())
-                        .forEach(sensitiveWordFilter::recordHit);
-            }
+            post.setContent(request.getContent());
         }
         if (request.getWatermarkFlag() != null) {
             post.setWatermarkFlag(request.getWatermarkFlag() ? 1 : 0);
@@ -795,20 +807,29 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
             post.setHotScore(0L);
         }
         
-        // 敏感词过滤（草稿不强制过滤，但记录敏感词）
-        String filteredTitle = request.getTitle() != null ? 
-                sensitiveWordFilter.filterSensitiveWords(request.getTitle()) : null;
-        String filteredContent = request.getContent() != null ? 
-                sensitiveWordFilter.filterSensitiveWords(request.getContent()) : null;
+        // 敏感词检测
+        List<String> sensitiveWords = new ArrayList<>();
+        if (request.getTitle() != null && StringUtils.hasText(request.getTitle())) {
+            sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(request.getTitle()));
+        }
+        if (request.getContent() != null && StringUtils.hasText(request.getContent())) {
+            sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(request.getContent()));
+        }
+
+        if (!sensitiveWords.isEmpty()) {
+            List<String> uniqueWords = sensitiveWords.stream().distinct().collect(Collectors.toList());
+            uniqueWords.forEach(sensitiveWordFilter::recordHit);
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED.getCode(), "保存草稿失败，包含违禁词：" + String.join(", ", uniqueWords));
+        }
         
-        if (filteredTitle != null) {
-            post.setTitle(filteredTitle);
+        if (request.getTitle() != null) {
+            post.setTitle(request.getTitle());
         }
         if (request.getCover() != null) {
             post.setCover(request.getCover());
         }
-        if (filteredContent != null) {
-            post.setContent(filteredContent);
+        if (request.getContent() != null) {
+            post.setContent(request.getContent());
         }
         if (request.getSection() != null) {
             post.setSection(request.getSection());

@@ -632,63 +632,24 @@ public class AdminServiceImpl implements AdminService {
                 .mapToLong(Post::getViewCount)
                 .sum();
 
-        // 热门标签统计（Top 10）- 基于真实数据：使用次数最多的标签
+        // 热门标签统计（Top 10）- 基于真实数据：聚合热度分
         List<TagStatistic> hotTagStatistics = new ArrayList<>();
         
-        // 1. 统计使用次数最多的前10个标签
-        QueryWrapper<PostTag> queryWrapper = new QueryWrapper<>();
-        queryWrapper.select("tag_id", "count(*) as count")
-                .groupBy("tag_id")
-                .orderByDesc("count")
-                .last("LIMIT 10");
+        List<Map<String, Object>> stats = postTagMapper.selectTagStatistics(10);
         
-        List<Map<String, Object>> topTagMaps = postTagMapper.selectMaps(queryWrapper);
-        
-        if (topTagMaps != null && !topTagMaps.isEmpty()) {
-            List<Long> tagIds = topTagMaps.stream()
-                    .map(m -> Long.valueOf(m.get("tag_id").toString()))
-                    .collect(Collectors.toList());
-            
-            if (!tagIds.isEmpty()) {
-                // 2. 批量获取标签信息
-                List<Tag> tags = tagMapper.selectBatchIds(tagIds);
-                Map<Long, Tag> tagMap = tags.stream()
-                        .collect(Collectors.toMap(Tag::getId, t -> t));
+        if (stats != null) {
+            for (Map<String, Object> map : stats) {
+                String name = (String) map.get("name");
+                String type = (String) map.get("type");
+                Long usageCount = ((Number) map.get("usage_count")).longValue();
+                Long totalHotScore = ((Number) map.get("total_hot_score")).longValue();
                 
-                for (Map<String, Object> m : topTagMaps) {
-                    Long tagId = Long.valueOf(m.get("tag_id").toString());
-                    Long usageCount = Long.valueOf(m.get("count").toString());
-                    Tag tag = tagMap.get(tagId);
-                    
-                    if (tag != null) {
-                        // 3. 计算该标签下所有作品的总热度（真实热度分累加）
-                        // 获取使用该标签的所有作品ID
-                        List<Object> postIdsObj = postTagMapper.selectObjs(
-                                new LambdaQueryWrapper<PostTag>()
-                                        .select(PostTag::getPostId)
-                                        .eq(PostTag::getTagId, tagId));
-                        
-                        long totalHotScore = 0;
-                        if (postIdsObj != null && !postIdsObj.isEmpty()) {
-                             List<Long> postIds = postIdsObj.stream()
-                                    .map(id -> Long.valueOf(id.toString()))
-                                    .collect(Collectors.toList());
-                             
-                             // 批量查询作品热度并累加
-                             List<Post> posts = postMapper.selectBatchIds(postIds);
-                             totalHotScore = posts.stream()
-                                    .mapToLong(p -> p.getHotScore() != null ? p.getHotScore() : 0)
-                                    .sum();
-                        }
-                        
-                        hotTagStatistics.add(TagStatistic.builder()
-                                .name(tag.getName())
-                                .type(tag.getType())
-                                .hotScore(totalHotScore)
-                                .usageCount(usageCount)
-                                .build());
-                    }
-                }
+                hotTagStatistics.add(TagStatistic.builder()
+                        .name(name)
+                        .type(type)
+                        .hotScore(totalHotScore)
+                        .usageCount(usageCount)
+                        .build());
             }
         }
         

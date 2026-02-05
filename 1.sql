@@ -593,7 +593,6 @@ DROP TABLE IF EXISTS `sensitive_word`;
 CREATE TABLE `sensitive_word` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `word` varchar(128) NOT NULL,
-  `level` tinyint NOT NULL DEFAULT '1',
   `hit_count` bigint NOT NULL DEFAULT '0',
   `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   PRIMARY KEY (`id`),
@@ -800,3 +799,26 @@ UNLOCK TABLES;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
 -- Dump completed on 2026-01-28 17:51:59
+
+--
+-- Table structure for table `sensitive_word`
+--
+
+DROP TABLE IF EXISTS `sensitive_word`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `sensitive_word` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `word` varchar(64) NOT NULL COMMENT '敏感词',
+  `hit_count` bigint NOT NULL DEFAULT '0' COMMENT '命中次数',
+  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_word` (`word`),
+  KEY `idx_hit` (`hit_count`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='敏感词库';
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+LOCK TABLES `sensitive_word` WRITE;
+/*!40000 ALTER TABLE `sensitive_word` DISABLE KEYS */;
+/*!40000 ALTER TABLE `sensitive_word` ENABLE KEYS */;
+UNLOCK TABLES;

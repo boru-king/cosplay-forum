@@ -14,7 +14,6 @@ public class SensitiveWord implements Serializable {
     @TableId(type = IdType.AUTO)
     private Long id;
     private String word; // 敏感词
-    private Integer level; // 敏感级别 1低 2中 3高
     private Long hitCount; // 命中次数
     private LocalDateTime createdAt;
 }

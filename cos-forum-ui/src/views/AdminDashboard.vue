@@ -463,6 +463,63 @@
           </el-card>
         </el-tab-pane>
 
+        <!-- 违禁词管理标签页 -->
+        <el-tab-pane label="违禁词管理" name="sensitive-words">
+          <el-card>
+            <template #header>
+              <div class="card-header">
+                <h2>违禁词管理</h2>
+                <div style="display: flex; gap: 10px;">
+                  <el-input
+                    v-model="swSearchKeyword"
+                    placeholder="搜索违禁词"
+                    style="width: 200px"
+                    clearable
+                    @clear="loadSensitiveWords"
+                    @keyup.enter="loadSensitiveWords"
+                  >
+                    <template #prefix>
+                      <el-icon><Search /></el-icon>
+                    </template>
+                  </el-input>
+                  <el-button type="primary" @click="loadSensitiveWords">搜索</el-button>
+                  <el-button type="success" @click="handleAddSensitiveWord">添加违禁词</el-button>
+                  <el-button type="warning" @click="handleRefreshSensitiveWords">刷新缓存</el-button>
+                </div>
+              </div>
+            </template>
+            <el-table :data="sensitiveWords" v-loading="swLoading" stripe>
+              <el-table-column prop="id" label="ID" width="80" />
+              <el-table-column prop="word" label="违禁词" min-width="150" />
+              <el-table-column prop="hitCount" label="命中次数" width="120" sortable />
+              <el-table-column prop="createdAt" label="创建时间" width="180">
+                <template #default="{ row }">
+                  {{ formatTime(row.createdAt) }}
+                </template>
+              </el-table-column>
+              <el-table-column label="操作" width="120" fixed="right">
+                <template #default="{ row }">
+                  <el-popconfirm title="确定删除该违禁词吗？" @confirm="handleDeleteSensitiveWord(row)">
+                    <template #reference>
+                      <el-button type="danger" size="small">删除</el-button>
+                    </template>
+                  </el-popconfirm>
+                </template>
+              </el-table-column>
+            </el-table>
+            <el-pagination
+              v-model:current-page="swPagination.page"
+              v-model:page-size="swPagination.pageSize"
+              :total="swPagination.total"
+              :page-sizes="[10, 20, 50, 100]"
+              layout="total, sizes, prev, pager, next"
+              @size-change="loadSensitiveWords"
+              @current-change="loadSensitiveWords"
+              style="margin-top: 20px"
+            />
+          </el-card>
+        </el-tab-pane>
+
         <!-- 操作日志标签页 -->
         <el-tab-pane label="操作日志" name="logs">
           <el-card>
@@ -545,6 +602,19 @@
       <template #footer>
         <el-button @click="rejectDialog.visible = false">取消</el-button>
         <el-button type="danger" @click="confirmReject">确定驳回</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 添加违禁词对话框 -->
+    <el-dialog v-model="swDialog.visible" title="添加违禁词" width="400px">
+      <el-form :model="swDialog.form" label-width="80px">
+        <el-form-item label="违禁词">
+          <el-input v-model="swDialog.form.word" placeholder="请输入违禁词" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="swDialog.visible = false">取消</el-button>
+        <el-button type="primary" @click="confirmAddSensitiveWord">确定</el-button>
       </template>
     </el-dialog>
 
@@ -657,6 +727,12 @@ import {
   Warning, ChatLineRound, Lock, Unlock
 } from '@element-plus/icons-vue'
 import { adminApi } from '@/api/admin'
+import { 
+  getSensitiveWords, 
+  addSensitiveWord, 
+  deleteSensitiveWord, 
+  refreshSensitiveWords 
+} from '@/api/sensitiveWord'
 import Header from '@/components/Header.vue'
 
 const activeTab = ref('statistics')
@@ -760,6 +836,109 @@ const userActionDialog = ref({
     days: null // 禁言天数
   }
 })
+
+// 违禁词管理相关
+const sensitiveWords = ref([])
+const swLoading = ref(false)
+const swSearchKeyword = ref('')
+const swPagination = ref({
+  page: 1,
+  pageSize: 20,
+  total: 0
+})
+const swDialog = ref({
+  visible: false,
+  form: {
+    word: ''
+  }
+})
+
+const loadSensitiveWords = async () => {
+  swLoading.value = true
+  try {
+    const params = {
+      page: swPagination.value.page,
+      pageSize: swPagination.value.pageSize
+    }
+    if (swSearchKeyword.value) {
+      params.keyword = swSearchKeyword.value
+    }
+    const result = await getSensitiveWords(params)
+    sensitiveWords.value = result.records || []
+    swPagination.value.total = result.total || 0
+  } catch (error) {
+    console.error('加载违禁词失败:', error)
+    ElMessage.error('加载违禁词失败')
+  } finally {
+    swLoading.value = false
+  }
+}
+
+const handleSwSearch = () => {
+  swPagination.value.page = 1
+  loadSensitiveWords()
+}
+
+const handleSwSizeChange = () => {
+  swPagination.value.page = 1
+  loadSensitiveWords()
+}
+
+const handleSwPageChange = () => {
+  loadSensitiveWords()
+}
+
+const handleAddSensitiveWord = () => {
+  swDialog.value.form = { word: '' }
+  swDialog.value.visible = true
+}
+
+const confirmAddSensitiveWord = async () => {
+  if (!swDialog.value.form.word.trim()) {
+    ElMessage.warning('请输入违禁词')
+    return
+  }
+  
+  try {
+    await addSensitiveWord(swDialog.value.form)
+    ElMessage.success('添加成功')
+    swDialog.value.visible = false
+    loadSensitiveWords()
+  } catch (error) {
+    console.error('添加失败:', error)
+    ElMessage.error('添加失败')
+  }
+}
+
+const handleDeleteSensitiveWord = async (row) => {
+  try {
+    await ElMessageBox.confirm(`确定要删除违禁词 "${row.word}" 吗？`, '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    
+    await deleteSensitiveWord(row.id)
+    ElMessage.success('删除成功')
+    loadSensitiveWords()
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('删除失败:', error)
+      ElMessage.error('删除失败')
+    }
+  }
+}
+
+const handleRefreshSensitiveWords = async () => {
+  try {
+    await refreshSensitiveWords()
+    ElMessage.success('刷新缓存成功')
+    loadSensitiveWords()
+  } catch (error) {
+    console.error('刷新失败:', error)
+    ElMessage.error('刷新失败')
+  }
+}
 
 const loadStatistics = async () => {
   try {
@@ -1389,6 +1568,8 @@ watch(activeTab, (newTab) => {
     loadAppeals()
   } else if (newTab === 'audit' && auditSubTab.value === 'published' && publishedPosts.value.length === 0) {
     loadPublishedPosts()
+  } else if (newTab === 'sensitive-words' && sensitiveWords.value.length === 0) {
+    loadSensitiveWords()
   }
 })
 
