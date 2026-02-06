@@ -28,6 +28,11 @@ public interface AppealService {
     IPage<PostResponse> getAppealablePosts(Long userId, Integer page, Integer pageSize);
 
     /**
+     * 获取用户的可申诉评论列表（被删除的评论）
+     */
+    IPage<com.cosforum.dto.CommentResponse> getAppealableComments(Long userId, Integer page, Integer pageSize);
+
+    /**
      * 获取用户的处罚记录列表（用于申诉）
      */
     IPage<PunishResponse> getMyPunishes(Long userId, Integer page, Integer pageSize);

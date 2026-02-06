@@ -19,16 +19,6 @@
               用于验证您的身份
             </div>
           </el-form-item>
-          <el-form-item label="申诉原因" prop="reason">
-            <el-input
-              v-model="form.reason"
-              type="textarea"
-              :rows="3"
-              placeholder="请简要说明申诉原因"
-              maxlength="255"
-              show-word-limit
-            />
-          </el-form-item>
           <el-form-item label="申诉内容" prop="content">
             <el-input
               v-model="form.content"
@@ -67,13 +57,11 @@ const loading = ref(false)
 
 const form = reactive({
   account: '',
-  reason: '',
   content: ''
 })
 
 const rules = {
   account: [{ required: true, message: '请输入用户名或邮箱', trigger: 'blur' }],
-  reason: [{ required: true, message: '请输入申诉原因', trigger: 'blur' }],
   content: [{ required: true, message: '请输入申诉内容', trigger: 'blur' }]
 }
 
@@ -85,7 +73,6 @@ const handleSubmit = async () => {
     ElMessage.success('申诉提交成功，管理员会在3个工作日内处理，请耐心等待')
     // 清空表单
     form.account = ''
-    form.reason = ''
     form.content = ''
     formRef.value.resetFields()
   } catch (error) {

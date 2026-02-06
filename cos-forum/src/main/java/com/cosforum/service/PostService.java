@@ -20,7 +20,15 @@ public interface PostService {
 
     PostResponse getPostById(Long postId, Long currentUserId);
 
+    /**
+     * 查询作品列表（支持高级查询）
+     */
     IPage<PostResponse> queryPosts(PostQueryRequest request, Long currentUserId);
+
+    /**
+     * 获取可申诉的作品列表（被驳回或下架的作品）
+     */
+    IPage<PostResponse> getAppealablePosts(Long userId, Integer page, Integer pageSize);
 
     void incrementViewCount(Long postId);
 

@@ -252,7 +252,6 @@ public class AdminServiceImpl implements AdminService {
             return PostResponse.builder()
                     .id(post.getId())
                     .title(post.getTitle())
-                    .cover(post.getCover())
                     .content(post.getContent())
                     .authorId(post.getAuthorId())
                     .authorName(author != null ? author.getUsername() : null)
@@ -371,11 +370,6 @@ public class AdminServiceImpl implements AdminService {
     private void deletePostImages(Post post) {
         try {
             java.nio.file.Path uploadDir = java.nio.file.Paths.get(uploadPath).toAbsolutePath().normalize();
-            
-            // 删除封面图
-            if (org.springframework.util.StringUtils.hasText(post.getCover())) {
-                deleteImageFile(post.getCover(), uploadDir);
-            }
             
             // 删除作品图片
             if (org.springframework.util.StringUtils.hasText(post.getImages())) {
@@ -689,10 +683,8 @@ public class AdminServiceImpl implements AdminService {
                     .username(user != null ? user.getUsername() : null)
                     .nickname(user != null ? user.getNickname() : null)
                     .punishId(appeal.getPunishId())
-                    .targetType(appeal.getTargetType())
                     .targetId(appeal.getTargetId())
                     .type(appeal.getType())
-                    .reason(appeal.getReason())
                     .content(appeal.getContent())
                     .status(appeal.getStatus())
                     .handleReason(appeal.getHandleReason())
@@ -727,10 +719,8 @@ public class AdminServiceImpl implements AdminService {
                     .username(user != null ? user.getUsername() : null)
                     .nickname(user != null ? user.getNickname() : null)
                     .punishId(appeal.getPunishId())
-                    .targetType(appeal.getTargetType())
                     .targetId(appeal.getTargetId())
                     .type(appeal.getType())
-                    .reason(appeal.getReason())
                     .content(appeal.getContent())
                     .status(appeal.getStatus())
                     .handleReason(appeal.getHandleReason())
@@ -768,7 +758,7 @@ public class AdminServiceImpl implements AdminService {
 
         // 如果申诉通过，根据申诉类型处理
         if (request.getStatus() == 1) {
-            if ("punish".equals(appeal.getTargetType()) && appeal.getPunishId() != null) {
+            if ("punish".equals(appeal.getType()) && appeal.getPunishId() != null) {
                 // 申诉处罚：撤销处罚
                 Punish punish = punishMapper.selectById(appeal.getPunishId());
                 if (punish != null) {
@@ -791,7 +781,7 @@ public class AdminServiceImpl implements AdminService {
                         }
                     }
                 }
-            } else if ("account".equals(appeal.getType()) && "account".equals(appeal.getTargetType())) {
+            } else if ("account".equals(appeal.getType())) {
                 // 账号申诉：直接解封账号
                 User user = userMapper.selectById(appeal.getUserId());
                 if (user != null && user.getStatus() == 1) {
@@ -816,7 +806,7 @@ public class AdminServiceImpl implements AdminService {
                     String notifyContent = "您的账号申诉已通过，账号已解封，可以正常使用";
                     notifyService.sendNotify(user.getId(), "appeal_approve", appealId, notifyContent);
                 }
-            } else if ("post".equals(appeal.getTargetType()) && appeal.getTargetId() != null) {
+            } else if ("post".equals(appeal.getType()) && appeal.getTargetId() != null) {
                 // 作品下架申诉通过：恢复作品上架
                 Post post = postMapper.selectById(appeal.getTargetId());
                 if (post != null && post.getStatus() == 1) {

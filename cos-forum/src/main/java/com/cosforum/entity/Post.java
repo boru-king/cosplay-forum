@@ -16,12 +16,9 @@ public class Post implements Serializable {
     private Long id;
     private Long authorId;
     private String title;
-    private String cover;
     private String content;
     private String images; // JSON格式存储图片URL数组
-    private String roleTags; // JSON格式
-    private String seriesTags; // JSON格式
-    private String styleTags; // JSON格式
+    private String tags; // JSON格式，统一标签
     private String section; // 展区：技巧/妆造/展会/其他
     private Integer watermarkFlag;
     private Integer isPinned; // 是否置顶：0否 1是

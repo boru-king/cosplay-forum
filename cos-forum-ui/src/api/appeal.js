@@ -21,6 +21,11 @@ export const appealApi = {
     return request.get('/appeals/appealable-posts', { params })
   },
 
+  // 获取可申诉的评论列表
+  getAppealableComments(params) {
+    return request.get('/appeals/appealable-comments', { params })
+  },
+
   // 获取我的处罚记录列表
   getMyPunishes(params) {
     return request.get('/appeals/my-punishes', { params })

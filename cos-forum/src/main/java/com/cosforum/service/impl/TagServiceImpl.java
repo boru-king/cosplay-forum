@@ -37,11 +37,11 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, Tag> implements TagSe
 
     @Override
     public Tag getOrCreateTag(String name, String type) {
-        if (name == null || name.trim().isEmpty() || type == null || type.trim().isEmpty()) {
-            throw new IllegalArgumentException("标签名称和类型不能为空");
+        if (name == null || name.trim().isEmpty()) {
+            throw new IllegalArgumentException("标签名称不能为空");
         }
         String trimmedName = name.trim();
-        String trimmedType = type.trim();
+        String trimmedType = (type != null && !type.trim().isEmpty()) ? type.trim() : "general";
         // 由于数据库对 name 有唯一约束（uk_tag_name），这里按 name 唯一处理
         Tag existing = this.getOne(new LambdaQueryWrapper<Tag>()
                 .eq(Tag::getName, trimmedName));
@@ -65,7 +65,8 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, Tag> implements TagSe
     @Override
     @SuppressWarnings("unchecked")
     public List<TagResponse> getHotTags(String type, Integer limit) {
-        String cacheKey = CACHE_KEY_HOT_TAGS + (type != null ? type : "all") + ":" + limit;
+        // 统一标签系统，忽略 type 参数，总是查询所有标签
+        String cacheKey = CACHE_KEY_HOT_TAGS + "all:" + limit;
         
         // 尝试从缓存获取
         List<TagResponse> cached = (List<TagResponse>) redisTemplate.opsForValue().get(cacheKey);
@@ -77,54 +78,48 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, Tag> implements TagSe
         List<TagResponse> result;
         int limitVal = (limit != null ? limit : 10);
         
-        if (type == null) {
-            // 如果不限制类型，直接统计 post_tag 表中出现次数最多的标签
-            // SELECT tag_id, COUNT(*) as count FROM post_tag GROUP BY tag_id ORDER BY count DESC LIMIT #{limit}
-            QueryWrapper<PostTag> queryWrapper = new QueryWrapper<>();
-            queryWrapper.select("tag_id", "count(*) as count")
-                    .groupBy("tag_id")
-                    .orderByDesc("count")
-                    .last("LIMIT " + limitVal);
+        // 总是统计 post_tag 表中出现次数最多的标签
+        // SELECT tag_id, COUNT(*) as count FROM post_tag GROUP BY tag_id ORDER BY count DESC LIMIT #{limit}
+        QueryWrapper<PostTag> queryWrapper = new QueryWrapper<>();
+        queryWrapper.select("tag_id", "count(*) as count")
+                .groupBy("tag_id")
+                .orderByDesc("count")
+                .last("LIMIT " + limitVal);
+        
+        List<Map<String, Object>> topTagMaps = postTagMapper.selectMaps(queryWrapper);
+        
+        if (topTagMaps != null && !topTagMaps.isEmpty()) {
+            List<Long> tagIds = topTagMaps.stream()
+                    .map(m -> Long.valueOf(m.get("tag_id").toString()))
+                    .collect(Collectors.toList());
             
-            List<Map<String, Object>> topTagMaps = postTagMapper.selectMaps(queryWrapper);
+            // 批量获取标签详情
+            List<Tag> tags = this.listByIds(tagIds);
+            Map<Long, Tag> tagMap = tags.stream()
+                    .collect(Collectors.toMap(Tag::getId, t -> t));
             
-            if (topTagMaps != null && !topTagMaps.isEmpty()) {
-                List<Long> tagIds = topTagMaps.stream()
-                        .map(m -> Long.valueOf(m.get("tag_id").toString()))
-                        .collect(Collectors.toList());
-                
-                // 批量获取标签详情
-                List<Tag> tags = this.listByIds(tagIds);
-                Map<Long, Tag> tagMap = tags.stream()
-                        .collect(Collectors.toMap(Tag::getId, t -> t));
-                
-                // 按照 count 排序的顺序构建结果
-                result = new ArrayList<>();
-                for (Map<String, Object> m : topTagMaps) {
-                    Long tagId = Long.valueOf(m.get("tag_id").toString());
-                    Long count = Long.valueOf(m.get("count").toString());
-                    Tag tag = tagMap.get(tagId);
-                    if (tag != null) {
-                        result.add(TagResponse.builder()
-                                .id(tag.getId())
-                                .name(tag.getName())
-                                .type(tag.getType())
-                                .hotScore(count) // 使用使用次数作为热度分展示
-                                .build());
-                    }
+            // 按照 count 排序的顺序构建结果
+            result = new ArrayList<>();
+            for (Map<String, Object> m : topTagMaps) {
+                Long tagId = Long.valueOf(m.get("tag_id").toString());
+                Long count = Long.valueOf(m.get("count").toString());
+                Tag tag = tagMap.get(tagId);
+                if (tag != null) {
+                    result.add(TagResponse.builder()
+                            .id(tag.getId())
+                            .name(tag.getName())
+                            .type(tag.getType())
+                            .hotScore(count) // 使用使用次数作为热度分展示
+                            .build());
                 }
-            } else {
-                result = Collections.emptyList();
             }
         } else {
-            // 如果限制类型，暂时保持原有逻辑（或者需要更复杂的 join 查询）
-            // 为了保持一致性，这里仍然使用 hotScore 字段，但后续建议也迁移到 usage count
-            LambdaQueryWrapper<Tag> wrapper = new LambdaQueryWrapper<Tag>()
-                    .eq(Tag::getType, type)
+            // Fallback: 如果 post_tag 表为空（可能是数据迁移后未填充），直接查询 Tag 表
+            LambdaQueryWrapper<Tag> fallbackWrapper = new LambdaQueryWrapper<Tag>()
                     .orderByDesc(Tag::getHotScore)
                     .last("LIMIT " + limitVal);
-            
-            result = this.list(wrapper).stream()
+            List<Tag> tags = this.list(fallbackWrapper);
+            result = tags.stream()
                     .map(tag -> TagResponse.builder()
                             .id(tag.getId())
                             .name(tag.getName())
@@ -143,7 +138,8 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, Tag> implements TagSe
     @Override
     @SuppressWarnings("unchecked")
     public List<TagResponse> searchTags(String keyword, String type) {
-        String cacheKey = CACHE_KEY_SEARCH_TAGS + keyword + ":" + (type != null ? type : "all");
+        // 统一标签系统，忽略 type 参数
+        String cacheKey = CACHE_KEY_SEARCH_TAGS + keyword + ":all";
         
         // 尝试从缓存获取
         List<TagResponse> cached = (List<TagResponse>) redisTemplate.opsForValue().get(cacheKey);
@@ -156,9 +152,8 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, Tag> implements TagSe
                 .like(Tag::getName, keyword)
                 .orderByDesc(Tag::getHotScore)
                 .last("LIMIT 20");
-        if (StringUtils.hasText(type)) {
-            wrapper.eq(Tag::getType, type);
-        }
+        // 不再根据 type 过滤
+        
         List<TagResponse> result = this.list(wrapper).stream()
                 .map(tag -> TagResponse.builder()
                         .id(tag.getId())
@@ -188,12 +183,13 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, Tag> implements TagSe
     @Override
     @SuppressWarnings("unchecked")
     public List<TagResponse> suggestTags(String keyword, String type, Integer limit) {
+        // 统一标签系统，忽略 type 参数
         if (keyword == null || keyword.trim().isEmpty()) {
             // 如果没有关键词，返回热门标签
-            return getHotTags(type, limit);
+            return getHotTags(null, limit);
         }
         
-        String cacheKey = "cache:suggest_tags:" + keyword + ":" + (type != null ? type : "all") + ":" + limit;
+        String cacheKey = "cache:suggest_tags:" + keyword + ":all:" + limit;
         
         // 尝试从缓存获取
         List<TagResponse> cached = (List<TagResponse>) redisTemplate.opsForValue().get(cacheKey);
@@ -208,9 +204,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, Tag> implements TagSe
                 .orderByDesc(Tag::getHotScore)
                 .last("LIMIT " + (limit != null && limit > 0 ? limit : 10));
         
-        if (StringUtils.hasText(type)) {
-            wrapper.eq(Tag::getType, type);
-        }
+        // 不再根据 type 过滤
         
         List<TagResponse> result = this.list(wrapper).stream()
                 .map(tag -> TagResponse.builder()

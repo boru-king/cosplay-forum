@@ -25,13 +25,13 @@
           >
             <template v-if="layout === 'grid'">
               <div class="post-image">
-                <div v-if="!post.cover && (!post.images || post.images.length === 0)" class="image-slot">
+                <div v-if="!post.images || post.images.length === 0" class="image-slot">
                   <el-icon class="placeholder-icon"><Picture /></el-icon>
                   <span class="placeholder-text">暂无图片</span>
                 </div>
                 <el-image
                   v-else
-                  :src="post.cover || (post.images && post.images[0])"
+                  :src="post.images && post.images[0]"
                   fit="cover"
                   :lazy="true"
                 >
@@ -98,7 +98,7 @@
                   </span>
                   <span class="post-stats">
                     <el-icon><View /></el-icon> {{ post.viewCount }}
-                    <el-icon><Goods /></el-icon> {{ post.likeCount }}
+                    <el-icon><ThumbUp /></el-icon> {{ post.likeCount }}
                   </span>
                 </div>
               </div>
@@ -143,7 +143,7 @@
               </div>
               <div class="feed-actions" @click.stop>
                 <span class="stat"><el-icon><View /></el-icon> {{ post.viewCount }}</span>
-                <span class="stat"><el-icon><Goods /></el-icon> {{ post.likeCount }}</span>
+                <span class="stat"><el-icon><ThumbUp /></el-icon> {{ post.likeCount }}</span>
                 <span class="stat"><el-icon><ChatDotRound /></el-icon> {{ post.commentCount }}</span>
                 <span class="stat"><el-icon><Star /></el-icon> {{ post.favCount }}</span>
               </div>
@@ -182,7 +182,8 @@ import { useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { postApi } from '@/api/post'
 import { ElMessage } from 'element-plus'
-import { View, Goods, ArrowRight, Picture, Top, Star, MoreFilled, ChatDotRound } from '@element-plus/icons-vue'
+import { View, ArrowRight, Picture, Top, Star, MoreFilled, ChatDotRound } from '@element-plus/icons-vue'
+import ThumbUp from '@/components/ThumbUp.vue'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -353,14 +354,8 @@ const loadPosts = async () => {
       }
       
       // 处理标签数组
-      if (params.roleTags && params.roleTags.length === 0) {
-        delete params.roleTags
-      }
-      if (params.seriesTags && params.seriesTags.length === 0) {
-        delete params.seriesTags
-      }
-      if (params.styleTags && params.styleTags.length === 0) {
-        delete params.styleTags
+      if (params.tags && params.tags.length === 0) {
+        delete params.tags
       }
       
       // 处理空字符串
@@ -451,7 +446,9 @@ onMounted(() => {
 
 const truncateText = (text, maxLen) => {
   if (!text) return ''
-  return text.length > maxLen ? text.slice(0, maxLen) + '...' : text
+  // 移除 [img:...] 格式的图片标签
+  const cleanText = text.replace(/\[img:.*?\]/g, '')
+  return cleanText.length > maxLen ? cleanText.slice(0, maxLen) + '...' : cleanText
 }
 
 const formatTime = (time) => {

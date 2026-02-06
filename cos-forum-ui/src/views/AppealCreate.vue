@@ -8,29 +8,22 @@
         </template>
         <el-form :model="form" :rules="rules" ref="formRef" label-width="120px">
           <el-form-item label="申诉类型" prop="type">
-            <el-select v-model="form.type" placeholder="请选择申诉类型" style="width: 100%">
+            <el-select 
+              v-model="form.type" 
+              placeholder="请选择申诉类型" 
+              style="width: 100%"
+              @change="handleTypeChange"
+            >
+              <el-option label="作品申诉" value="post" />
+              <el-option label="评论申诉" value="comment" />
               <el-option label="处罚申诉" value="punish" />
-              <el-option label="内容申诉" value="content" />
               <el-option label="账号申诉" value="account" />
             </el-select>
           </el-form-item>
-          <el-form-item label="申诉目标" prop="targetType">
-            <el-select 
-              v-model="form.targetType" 
-              placeholder="请选择申诉目标" 
-              style="width: 100%"
-              @change="handleTargetTypeChange"
-            >
-              <el-option label="作品" value="post" />
-              <el-option label="评论" value="comment" />
-              <el-option label="处罚记录" value="punish" />
-              <el-option label="账号" value="account" />
-            </el-select>
-          </el-form-item>
           
-          <!-- 作品选择（当申诉目标是作品时） -->
+          <!-- 作品选择（当申诉类型是作品时） -->
           <el-form-item 
-            v-if="form.targetType === 'post'" 
+            v-if="form.type === 'post'" 
             label="选择作品" 
             prop="targetId"
           >
@@ -62,9 +55,42 @@
             </div>
           </el-form-item>
           
-          <!-- 处罚记录选择（当申诉目标是处罚时） -->
+          <!-- 评论选择（当申诉类型是评论时） -->
           <el-form-item 
-            v-if="form.targetType === 'punish'" 
+            v-if="form.type === 'comment'" 
+            label="选择评论" 
+            prop="targetId"
+          >
+            <el-select
+              v-model="form.targetId"
+              placeholder="请选择要申诉的评论"
+              filterable
+              style="width: 100%"
+              :loading="loadingComments"
+            >
+              <el-option
+                v-for="comment in appealableComments"
+                :key="comment.id"
+                :label="`评论ID: ${comment.id} - ${comment.content ? comment.content.substring(0, 20) : ''}...`"
+                :value="comment.id"
+              >
+                <div>
+                  <div style="font-size: 12px; color: #909399;">
+                    ID: {{ comment.id }} | 
+                    时间: {{ formatTime(comment.createdAt) }}
+                  </div>
+                  <div class="truncate-text">{{ comment.content }}</div>
+                </div>
+              </el-option>
+            </el-select>
+            <div style="margin-top: 8px; color: #909399; font-size: 12px;">
+              仅显示您被删除或隐藏的评论
+            </div>
+          </el-form-item>
+          
+          <!-- 处罚记录选择（当申诉类型是处罚时） -->
+          <el-form-item 
+            v-if="form.type === 'punish'" 
             label="选择处罚记录" 
             prop="targetId"
           >
@@ -97,7 +123,7 @@
           
           <!-- 账号申诉（自动填充用户ID） -->
           <el-form-item 
-            v-if="form.targetType === 'account'" 
+            v-if="form.type === 'account'" 
             label="申诉账号" 
             prop="targetId"
           >
@@ -113,23 +139,6 @@
             </div>
           </el-form-item>
           
-          <!-- 手动输入目标ID（当申诉目标是评论时） -->
-          <el-form-item 
-            v-if="form.targetType === 'comment'" 
-            label="目标ID" 
-            prop="targetId"
-          >
-            <el-input-number
-              v-model="form.targetId"
-              :min="1"
-              placeholder="请输入评论ID"
-              style="width: 100%"
-            />
-            <div style="margin-top: 8px; color: #909399; font-size: 12px;">
-              请输入评论ID
-            </div>
-          </el-form-item>
-          
           <!-- 关联处罚ID（仅当申诉类型是处罚申诉时显示） -->
           <el-form-item 
             v-if="form.type === 'punish' && form.targetId" 
@@ -141,22 +150,11 @@
               :min="1"
               placeholder="处罚记录ID（已自动关联）"
               style="width: 100%"
-              :disabled="form.targetType === 'punish'"
+              :disabled="true"
             />
             <div style="margin-top: 8px; color: #909399; font-size: 12px;">
-              <span v-if="form.targetType === 'punish'">已自动关联选中的处罚记录</span>
-              <span v-else>如果是处罚申诉，请输入处罚记录ID（可选）</span>
+              已自动关联选中的处罚记录
             </div>
-          </el-form-item>
-          <el-form-item label="申诉原因" prop="reason">
-            <el-input
-              v-model="form.reason"
-              type="textarea"
-              :rows="3"
-              placeholder="请简要说明申诉原因"
-              maxlength="255"
-              show-word-limit
-            />
           </el-form-item>
           <el-form-item label="申诉内容" prop="content">
             <el-input
@@ -179,7 +177,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, watch } from 'vue'
+import { ref, reactive, onMounted, watch, computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { appealApi } from '@/api/appeal'
@@ -192,53 +190,78 @@ const userStore = useUserStore()
 const formRef = ref()
 const loading = ref(false)
 const loadingPosts = ref(false)
+const loadingComments = ref(false)
 const loadingPunishes = ref(false)
 
 const form = reactive({
   type: '',
-  targetType: '',
   targetId: null,
   punishId: null,
-  reason: '',
   content: ''
 })
 
 const rejectedPosts = ref([])
+const appealableComments = ref([])
 const myPunishes = ref([])
 
 const rules = {
   type: [{ required: true, message: '请选择申诉类型', trigger: 'change' }],
-  targetType: [{ required: true, message: '请选择申诉目标', trigger: 'change' }],
   targetId: [{ required: true, message: '请选择目标', trigger: 'change' }],
-  reason: [{ required: true, message: '请输入申诉原因', trigger: 'blur' }],
   content: [{ required: true, message: '请输入申诉内容', trigger: 'blur' }]
 }
 
 // 从路由参数中获取预填充信息
 onMounted(() => {
   const { targetType, targetId, type, punishId } = route.query
-  if (targetType) form.targetType = targetType
+  // 优先使用 type 参数，如果没有则根据 targetType 推断
+  let initialType = type
+  if (!initialType && targetType) {
+    if (targetType === 'post') initialType = 'post'
+    else if (targetType === 'comment') initialType = 'comment'
+    else if (targetType === 'punish') initialType = 'punish'
+    else if (targetType === 'account') initialType = 'account'
+  }
+
+  if (initialType) {
+    form.type = initialType
+    handleTypeChange(initialType)
+  }
+  
   if (targetId) form.targetId = parseInt(targetId)
-  if (type) form.type = type
   if (punishId) form.punishId = parseInt(punishId)
   
   // 如果是账号申诉，自动填充用户ID
-  if (form.targetType === 'account' && userStore.userInfo?.id) {
+  if (form.type === 'account' && userStore.userInfo?.id) {
     form.targetId = userStore.userInfo.id
   }
   
-  // 根据申诉类型和目标类型加载相应的数据
-  if (form.targetType === 'post') {
+  // 根据申诉类型加载相应的数据
+  if (form.type === 'post') {
     loadRejectedPosts()
-  } else if (form.targetType === 'punish') {
+  } else if (form.type === 'comment') {
+    loadAppealableComments()
+  } else if (form.type === 'punish') {
     loadMyPunishes()
   }
 })
 
-// 监听目标类型变化，加载相应的数据
-watch(() => form.targetType, (newType) => {
+const handleTypeChange = (newType) => {
+  // Reset target fields
+  form.targetId = null
+  form.punishId = null
+  
+  // account type automatically sets targetId
+  if (newType === 'account' && userStore.userInfo?.id) {
+    form.targetId = userStore.userInfo.id
+  }
+}
+
+// 监听类型变化，加载相应的数据
+watch(() => form.type, (newType) => {
   if (newType === 'post') {
     loadRejectedPosts()
+  } else if (newType === 'comment') {
+    loadAppealableComments()
   } else if (newType === 'punish') {
     loadMyPunishes()
   } else if (newType === 'account') {
@@ -247,16 +270,18 @@ watch(() => form.targetType, (newType) => {
       form.targetId = userStore.userInfo.id
     }
     rejectedPosts.value = []
+    appealableComments.value = []
     myPunishes.value = []
   } else {
     rejectedPosts.value = []
+    appealableComments.value = []
     myPunishes.value = []
   }
 })
 
 // 监听目标ID变化，如果是处罚类型，自动设置punishId
 watch(() => form.targetId, (newId) => {
-  if (form.targetType === 'punish' && newId) {
+  if (form.type === 'punish' && newId) {
     form.punishId = newId
   }
 })
@@ -273,6 +298,18 @@ const loadRejectedPosts = async () => {
   }
 }
 
+const loadAppealableComments = async () => {
+  loadingComments.value = true
+  try {
+    const result = await appealApi.getAppealableComments({ page: 1, pageSize: 100 })
+    appealableComments.value = result.records || []
+  } catch (error) {
+    console.error('加载可申诉评论失败:', error)
+  } finally {
+    loadingComments.value = false
+  }
+}
+
 const loadMyPunishes = async () => {
   loadingPunishes.value = true
   try {
@@ -283,12 +320,6 @@ const loadMyPunishes = async () => {
   } finally {
     loadingPunishes.value = false
   }
-}
-
-const handleTargetTypeChange = () => {
-  // 切换目标类型时，清空目标ID
-  form.targetId = null
-  form.punishId = null
 }
 
 const getPostStatusText = (auditStatus) => {

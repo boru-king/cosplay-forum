@@ -19,13 +19,7 @@
               {{ getAppealTypeName(row.type) }}
             </template>
           </el-table-column>
-          <el-table-column prop="targetType" label="申诉目标" width="120">
-            <template #default="{ row }">
-              {{ getTargetTypeName(row.targetType) }}
-            </template>
-          </el-table-column>
           <el-table-column prop="targetId" label="目标ID" width="100" />
-          <el-table-column prop="reason" label="申诉原因" min-width="150" show-overflow-tooltip />
           <el-table-column prop="content" label="申诉内容" min-width="200" show-overflow-tooltip />
           <el-table-column label="状态" width="100">
             <template #default="{ row }">
@@ -102,18 +96,9 @@ const handlePageChange = () => {
 const getAppealTypeName = (type) => {
   const typeMap = {
     punish: '处罚申诉',
-    content: '内容申诉',
+    post: '作品申诉',
+    comment: '评论申诉',
     account: '账号申诉'
-  }
-  return typeMap[type] || type
-}
-
-const getTargetTypeName = (type) => {
-  const typeMap = {
-    post: '作品',
-    comment: '评论',
-    punish: '处罚',
-    account: '账号'
   }
   return typeMap[type] || type
 }

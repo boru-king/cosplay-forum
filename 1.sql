@@ -375,7 +375,6 @@ CREATE TABLE `post` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `author_id` bigint unsigned NOT NULL,
   `title` varchar(200) NOT NULL,
-  `cover` varchar(255) DEFAULT NULL,
   `content` mediumtext,
   `images` json DEFAULT NULL,
   `role_tags` json DEFAULT NULL,

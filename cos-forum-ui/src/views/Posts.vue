@@ -84,61 +84,19 @@
           </div>
           
           <div class="filter-row">
-            <span class="filter-label">角色标签：</span>
+            <span class="filter-label">标签：</span>
             <el-select
-              v-model="selectedRoleTags"
+              v-model="selectedTags"
               multiple
               filterable
               allow-create
-              placeholder="选择或输入角色标签"
+              placeholder="选择或输入标签"
               style="width: 300px;"
               @change="handleFilterChange"
               clearable
             >
               <el-option
-                v-for="tag in roleTags"
-                :key="tag"
-                :label="tag"
-                :value="tag"
-              />
-            </el-select>
-          </div>
-          
-          <div class="filter-row">
-            <span class="filter-label">番剧标签：</span>
-            <el-select
-              v-model="selectedSeriesTags"
-              multiple
-              filterable
-              allow-create
-              placeholder="选择或输入番剧标签"
-              style="width: 300px;"
-              @change="handleFilterChange"
-              clearable
-            >
-              <el-option
-                v-for="tag in seriesTags"
-                :key="tag"
-                :label="tag"
-                :value="tag"
-              />
-            </el-select>
-          </div>
-          
-          <div class="filter-row">
-            <span class="filter-label">风格标签：</span>
-            <el-select
-              v-model="selectedStyleTags"
-              multiple
-              filterable
-              allow-create
-              placeholder="选择或输入风格标签"
-              style="width: 300px;"
-              @change="handleFilterChange"
-              clearable
-            >
-              <el-option
-                v-for="tag in styleTags"
+                v-for="tag in tagOptions"
                 :key="tag"
                 :label="tag"
                 :value="tag"
@@ -176,9 +134,8 @@ const searchInputRef = ref(null)
 
 const searchKeyword = ref('')
 const sortBy = ref('')
-const selectedRoleTags = ref([])
-const selectedSeriesTags = ref([])
-const selectedStyleTags = ref([])
+const selectedTags = ref([])
+const tagOptions = ref([])
 
 const showSearchSuggestions = ref(false)
 const searchHistory = ref([])
@@ -202,9 +159,7 @@ const topicId = computed(() => {
 // 构建查询参数
 const queryParams = reactive({
   keyword: '',
-  roleTags: [],
-  seriesTags: [],
-  styleTags: [],
+  tags: [],
   sortBy: '',
   topicId: null,
   page: 1,
@@ -234,14 +189,8 @@ const loadHotKeywords = async () => {
 // 加载标签列表
 const loadTags = async () => {
   try {
-    const [roleTagsData, seriesTagsData, styleTagsData] = await Promise.all([
-      tagApi.getHotTags('role', 50),
-      tagApi.getHotTags('series', 50),
-      tagApi.getHotTags('style', 50)
-    ])
-    roleTags.value = roleTagsData?.map(t => t.name) || []
-    seriesTags.value = seriesTagsData?.map(t => t.name) || []
-    styleTags.value = styleTagsData?.map(t => t.name) || []
+    const tags = await tagApi.getHotTags(null, 50)
+    tagOptions.value = tags?.map(t => t.name) || []
   } catch (error) {
     console.error('加载标签失败:', error)
   }
@@ -317,9 +266,7 @@ const handleFilterChange = () => {
 // 更新查询参数
 const updateQueryParams = () => {
   queryParams.keyword = searchKeyword.value || ''
-  queryParams.roleTags = selectedRoleTags.value.length > 0 ? selectedRoleTags.value : []
-  queryParams.seriesTags = selectedSeriesTags.value.length > 0 ? selectedSeriesTags.value : []
-  queryParams.styleTags = selectedStyleTags.value.length > 0 ? selectedStyleTags.value : []
+  queryParams.tags = selectedTags.value.length > 0 ? selectedTags.value : []
   queryParams.sortBy = sortBy.value || ''
 }
 

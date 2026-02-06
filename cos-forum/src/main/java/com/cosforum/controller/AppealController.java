@@ -75,6 +75,19 @@ public class AppealController {
     }
 
     /**
+     * 获取可申诉的评论列表（被删除的评论）
+     */
+    @GetMapping("/appealable-comments")
+    public ApiResponse<IPage<com.cosforum.dto.CommentResponse>> getAppealableComments(
+            @RequestParam(defaultValue = "1") Integer page,
+            @RequestParam(defaultValue = "100") Integer pageSize,
+            Authentication authentication) {
+        User user = getUserFromAuth(authentication);
+        IPage<com.cosforum.dto.CommentResponse> comments = appealService.getAppealableComments(user.getId(), page, pageSize);
+        return ApiResponse.success(comments);
+    }
+
+    /**
      * 获取我的处罚记录列表（用于申诉）
      */
     @GetMapping("/my-punishes")
@@ -116,9 +129,7 @@ public class AppealController {
         // 创建申诉请求
         com.cosforum.dto.AppealRequest appealRequest = new com.cosforum.dto.AppealRequest();
         appealRequest.setType("account");
-        appealRequest.setTargetType("account");
         appealRequest.setTargetId(user.getId());
-        appealRequest.setReason(request.getReason());
         appealRequest.setContent(request.getContent());
         
         Long appealId = appealService.createAppeal(user.getId(), appealRequest);

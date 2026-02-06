@@ -94,24 +94,6 @@
           </el-form-item>
         </el-form>
       </el-card>
-      
-      <el-card style="margin-top: 20px">
-        <template #header>
-          <h2>申诉管理</h2>
-        </template>
-        <div style="text-align: center; padding: 20px 0;">
-          <p style="color: #909399; margin-bottom: 20px;">
-            如果您的作品被驳回、账号被封禁或受到其他处罚，可以提交申诉
-          </p>
-          <el-button type="primary" @click="$router.push('/appeals/create')">
-            <el-icon><Plus /></el-icon>
-            提交申诉
-          </el-button>
-          <el-button @click="$router.push('/appeals/my')" style="margin-left: 10px;">
-            查看我的申诉
-          </el-button>
-        </div>
-      </el-card>
     </div>
   </div>
 </template>
@@ -296,4 +278,3 @@ onMounted(() => {
   border-radius: 50%;
 }
 </style>
-

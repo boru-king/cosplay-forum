@@ -125,7 +125,11 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
             sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(request.getTitle()));
         }
         if (StringUtils.hasText(request.getContent())) {
-            sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(request.getContent()));
+            // 过滤掉图片标签 [img:...] 后再进行敏感词检测，防止图片URL中的随机字符触发敏感词
+            String contentWithoutImages = request.getContent().replaceAll("\\[img:.*?\\]", "");
+            if (StringUtils.hasText(contentWithoutImages)) {
+                sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(contentWithoutImages));
+            }
         }
         
         if (!sensitiveWords.isEmpty()) {
@@ -138,7 +142,6 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
         }
         
         post.setTitle(request.getTitle());
-        post.setCover(request.getCover());
         post.setContent(request.getContent());
         post.setSection(request.getSection()); // 设置展区
         post.setWatermarkFlag(request.getWatermarkFlag() != null && request.getWatermarkFlag() ? 1 : 0);
@@ -162,11 +165,11 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
 
         // 如果启用了水印保护，对已上传的图片添加水印
         if (request.getWatermarkFlag() != null && request.getWatermarkFlag()) {
-            addWatermarkToImages(request.getImages(), request.getCover(), authorId);
+            addWatermarkToImages(request.getImages(), authorId);
         }
 
         // 处理标签
-        setPostTags(post, request.getRoleTags(), request.getSeriesTags(), request.getStyleTags());
+        setPostTags(post, request.getTags());
         
         if (isUpdate) {
             // 更新现有草稿
@@ -177,9 +180,7 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
         }
         
         // 关联标签
-        linkTagsToPost(post.getId(), request.getRoleTags(), "role");
-        linkTagsToPost(post.getId(), request.getSeriesTags(), "series");
-        linkTagsToPost(post.getId(), request.getStyleTags(), "style");
+        linkTagsToPost(post.getId(), request.getTags());
         
         return post.getId();
     }
@@ -206,7 +207,11 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
             sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(request.getTitle()));
         }
         if (request.getContent() != null && StringUtils.hasText(request.getContent())) {
-            sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(request.getContent()));
+            // 过滤掉图片标签 [img:...] 后再进行敏感词检测
+            String contentWithoutImages = request.getContent().replaceAll("\\[img:.*?\\]", "");
+            if (StringUtils.hasText(contentWithoutImages)) {
+                sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(contentWithoutImages));
+            }
         }
 
         if (!sensitiveWords.isEmpty()) {
@@ -217,9 +222,6 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
 
         if (StringUtils.hasText(request.getTitle())) {
             post.setTitle(request.getTitle());
-        }
-        if (request.getCover() != null) {
-            post.setCover(request.getCover());
         }
         if (request.getContent() != null) {
             post.setContent(request.getContent());
@@ -242,14 +244,12 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
         }
 
         // 更新标签
-        if (request.getRoleTags() != null || request.getSeriesTags() != null || request.getStyleTags() != null) {
-            setPostTags(post, request.getRoleTags(), request.getSeriesTags(), request.getStyleTags());
+        if (request.getTags() != null) {
+            setPostTags(post, request.getTags());
             // 删除旧标签关联
             postTagMapper.delete(new LambdaQueryWrapper<PostTag>().eq(PostTag::getPostId, postId));
             // 重新关联标签
-            linkTagsToPost(postId, request.getRoleTags(), "role");
-            linkTagsToPost(postId, request.getSeriesTags(), "series");
-            linkTagsToPost(postId, request.getStyleTags(), "style");
+            linkTagsToPost(postId, request.getTags());
         }
 
         this.updateById(post);
@@ -316,11 +316,6 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
     private void deletePostImages(Post post) {
         try {
             Path uploadDir = Paths.get(uploadPath).toAbsolutePath().normalize();
-            
-            // 删除封面图
-            if (StringUtils.hasText(post.getCover())) {
-                deleteImageFile(post.getCover(), uploadDir);
-            }
             
             // 删除作品图片
             if (StringUtils.hasText(post.getImages())) {
@@ -459,36 +454,16 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
         }
 
         // 标签筛选（通过post_tag表关联）
-        if ((request.getRoleTags() != null && !request.getRoleTags().isEmpty()) ||
-            (request.getSeriesTags() != null && !request.getSeriesTags().isEmpty()) ||
-            (request.getStyleTags() != null && !request.getStyleTags().isEmpty())) {
+        if (request.getTags() != null && !request.getTags().isEmpty()) {
             
             // 获取所有匹配的标签ID
-            Set<Long> tagIds = new HashSet<>();
+            List<Tag> tags = tagMapper.selectList(new LambdaQueryWrapper<Tag>()
+                    .in(Tag::getName, request.getTags()));
             
-            if (request.getRoleTags() != null && !request.getRoleTags().isEmpty()) {
-                List<Tag> roleTags = tagMapper.selectList(new LambdaQueryWrapper<Tag>()
-                        .in(Tag::getName, request.getRoleTags())
-                        .eq(Tag::getType, "role"));
-                tagIds.addAll(roleTags.stream().map(Tag::getId).collect(Collectors.toList()));
-            }
-            
-            if (request.getSeriesTags() != null && !request.getSeriesTags().isEmpty()) {
-                List<Tag> seriesTags = tagMapper.selectList(new LambdaQueryWrapper<Tag>()
-                        .in(Tag::getName, request.getSeriesTags())
-                        .eq(Tag::getType, "series"));
-                tagIds.addAll(seriesTags.stream().map(Tag::getId).collect(Collectors.toList()));
-            }
-            
-            if (request.getStyleTags() != null && !request.getStyleTags().isEmpty()) {
-                List<Tag> styleTags = tagMapper.selectList(new LambdaQueryWrapper<Tag>()
-                        .in(Tag::getName, request.getStyleTags())
-                        .eq(Tag::getType, "style"));
-                tagIds.addAll(styleTags.stream().map(Tag::getId).collect(Collectors.toList()));
-            }
-            
-            // 如果有匹配的标签，通过post_tag表筛选作品
-            if (!tagIds.isEmpty()) {
+            if (tags.isEmpty()) {
+                wrapper.eq(Post::getId, -1);
+            } else {
+                List<Long> tagIds = tags.stream().map(Tag::getId).collect(Collectors.toList());
                 List<Long> postIds = postTagMapper.selectList(
                         new LambdaQueryWrapper<PostTag>()
                                 .in(PostTag::getTagId, tagIds))
@@ -498,8 +473,7 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
                         .collect(Collectors.toList());
                 
                 if (postIds.isEmpty()) {
-                    // 如果没有匹配的作品，返回空结果
-                    wrapper.eq(Post::getId, -1); // 不可能匹配的条件
+                    wrapper.eq(Post::getId, -1);
                 } else {
                     wrapper.in(Post::getId, postIds);
                 }
@@ -520,8 +494,13 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
             // 如果是版区筛选，优先显示置顶
             if (StringUtils.hasText(request.getSection())) {
                 wrapper.orderByDesc(Post::getIsPinned);
+                // 版区默认展示：除了置顶，其他按热度（或随机）
+                // 用户需求："除了置顶的作品，其他的随机、热度等方式展示"
+                // 这里使用热度作为默认排序，保证内容质量
+                wrapper.orderByDesc(Post::getHotScore);
+            } else {
+                wrapper.orderByDesc(Post::getCreatedAt);
             }
-            wrapper.orderByDesc(Post::getCreatedAt);
         }
 
         IPage<Post> postPage = this.page(page, wrapper);
@@ -584,7 +563,7 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
     /**
      * 为已上传的图片添加水印（在发布作品时调用）
      */
-    private void addWatermarkToImages(List<String> imageUrls, String coverUrl, Long authorId) {
+    private void addWatermarkToImages(List<String> imageUrls, Long authorId) {
         try {
             // 获取用户信息作为水印文字
             String watermarkText = null;
@@ -593,11 +572,6 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
                 watermarkText = (user.getNickname() != null && !user.getNickname().trim().isEmpty())
                         ? user.getNickname()
                         : user.getUsername();
-            }
-
-            // 处理封面图
-            if (coverUrl != null && !coverUrl.trim().isEmpty()) {
-                addWatermarkToImage(coverUrl, watermarkText);
             }
 
             // 处理作品图片列表
@@ -658,29 +632,23 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
         }
     }
 
-    private void setPostTags(Post post, List<String> roleTags, List<String> seriesTags, List<String> styleTags) {
+    private void setPostTags(Post post, List<String> tags) {
         try {
-            if (roleTags != null) {
-                post.setRoleTags(objectMapper.writeValueAsString(roleTags));
-            }
-            if (seriesTags != null) {
-                post.setSeriesTags(objectMapper.writeValueAsString(seriesTags));
-            }
-            if (styleTags != null) {
-                post.setStyleTags(objectMapper.writeValueAsString(styleTags));
+            if (tags != null) {
+                post.setTags(objectMapper.writeValueAsString(tags));
             }
         } catch (Exception e) {
             throw new BusinessException(ErrorCode.SYSTEM_ERROR);
         }
     }
 
-    private void linkTagsToPost(Long postId, List<String> tagNames, String tagType) {
+    private void linkTagsToPost(Long postId, List<String> tagNames) {
         if (tagNames == null || tagNames.isEmpty()) return;
         if (postId == null) return;
 
         for (String tagName : tagNames) {
             if (tagName == null || tagName.trim().isEmpty()) continue;
-            Tag tag = tagService.getOrCreateTag(tagName.trim(), tagType);
+            Tag tag = tagService.getOrCreateTag(tagName.trim(), "general");
             if (tag != null && tag.getId() != null) {
                 PostTag postTag = new PostTag();
                 postTag.setPostId(postId);
@@ -704,7 +672,6 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
                 .authorNickname(author.getNickname())
                 .authorAvatar(author.getAvatar())
                 .title(post.getTitle())
-                .cover(post.getCover())
                 .content(post.getContent())
                 .watermarkFlag(post.getWatermarkFlag())
                 .isPinned(post.getIsPinned())
@@ -725,14 +692,8 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
             if (StringUtils.hasText(post.getImages())) {
                 builder.images(objectMapper.readValue(post.getImages(), new TypeReference<List<String>>() {}));
             }
-            if (StringUtils.hasText(post.getRoleTags())) {
-                builder.roleTags(objectMapper.readValue(post.getRoleTags(), new TypeReference<List<String>>() {}));
-            }
-            if (StringUtils.hasText(post.getSeriesTags())) {
-                builder.seriesTags(objectMapper.readValue(post.getSeriesTags(), new TypeReference<List<String>>() {}));
-            }
-            if (StringUtils.hasText(post.getStyleTags())) {
-                builder.styleTags(objectMapper.readValue(post.getStyleTags(), new TypeReference<List<String>>() {}));
+            if (StringUtils.hasText(post.getTags())) {
+                builder.tags(objectMapper.readValue(post.getTags(), new TypeReference<List<String>>() {}));
             }
         } catch (Exception e) {
             // 忽略解析错误
@@ -814,7 +775,11 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
             sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(request.getTitle()));
         }
         if (request.getContent() != null && StringUtils.hasText(request.getContent())) {
-            sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(request.getContent()));
+            // 过滤掉图片标签 [img:...] 后再进行敏感词检测
+            String contentWithoutImages = request.getContent().replaceAll("\\[img:.*?\\]", "");
+            if (StringUtils.hasText(contentWithoutImages)) {
+                sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(contentWithoutImages));
+            }
         }
 
         if (!sensitiveWords.isEmpty()) {
@@ -825,9 +790,6 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
         
         if (request.getTitle() != null) {
             post.setTitle(request.getTitle());
-        }
-        if (request.getCover() != null) {
-            post.setCover(request.getCover());
         }
         if (request.getContent() != null) {
             post.setContent(request.getContent());
@@ -855,7 +817,7 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
         }
         
         // 处理标签
-        setPostTags(post, request.getRoleTags(), request.getSeriesTags(), request.getStyleTags());
+        setPostTags(post, request.getTags());
         
         if (existingDraft != null) {
             // 更新现有草稿
@@ -868,9 +830,7 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
         }
         
         // 重新关联标签
-        linkTagsToPost(post.getId(), request.getRoleTags(), "role");
-        linkTagsToPost(post.getId(), request.getSeriesTags(), "series");
-        linkTagsToPost(post.getId(), request.getStyleTags(), "style");
+        linkTagsToPost(post.getId(), request.getTags());
         
         return post.getId();
     }
@@ -1030,6 +990,25 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
         Page<PostResponse> responsePage = new Page<>(pageResult.getCurrent(), pageResult.getSize(), pageResult.getTotal());
         List<PostResponse> responses = pageResult.getRecords().stream()
                 .map(post -> buildPostResponse(post, null))
+                .collect(Collectors.toList());
+        responsePage.setRecords(responses);
+        return responsePage;
+    }
+
+    @Override
+    public IPage<PostResponse> getAppealablePosts(Long userId, Integer page, Integer pageSize) {
+        Page<Post> pageRequest = new Page<>(page, pageSize);
+        LambdaQueryWrapper<Post> wrapper = new LambdaQueryWrapper<Post>()
+                .eq(Post::getAuthorId, userId)
+                .and(w -> w.eq(Post::getAuditStatus, 2) // 被驳回
+                        .or()
+                        .eq(Post::getStatus, 1)) // 下架
+                .orderByDesc(Post::getUpdatedAt);
+        
+        IPage<Post> pageResult = this.page(pageRequest, wrapper);
+        Page<PostResponse> responsePage = new Page<>(pageResult.getCurrent(), pageResult.getSize(), pageResult.getTotal());
+        List<PostResponse> responses = pageResult.getRecords().stream()
+                .map(post -> buildPostResponse(post, userId))
                 .collect(Collectors.toList());
         responsePage.setRecords(responses);
         return responsePage;

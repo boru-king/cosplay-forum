@@ -19,10 +19,8 @@ public class Appeal implements Serializable {
     private Long id;
     private Long userId; // 申诉用户ID
     private Long punishId; // 关联的处罚记录ID（可为null，如果是其他类型的申诉）
-    private String targetType; // 申诉目标类型：punish/post/comment
     private Long targetId; // 申诉目标ID
-    private String type; // 申诉类型：punish/content/account
-    private String reason; // 申诉原因
+    private String type; // 申诉类型：post/comment/punish/account
     private String content; // 申诉内容详情
     private Integer status; // 申诉状态：0待处理 1已通过 2已驳回
     private String handleReason; // 处理原因（管理员填写）

@@ -19,12 +19,9 @@ public class PostResponse {
     private String authorNickname;
     private String authorAvatar;
     private String title;
-    private String cover;
     private String content;
     private List<String> images;
-    private List<String> roleTags;
-    private List<String> seriesTags;
-    private List<String> styleTags;
+    private List<String> tags;
     private Integer watermarkFlag;
     private Integer isPinned; // 是否置顶：0否 1是
     private Integer isFeatured; // 是否精华：0否 1是

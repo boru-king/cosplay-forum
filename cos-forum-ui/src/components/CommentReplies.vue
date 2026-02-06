@@ -23,7 +23,7 @@
             v-if="userStore.token"
             :type="reply.isLiked ? 'primary' : 'default'"
           >
-            <el-icon><Goods /></el-icon>
+            <el-icon><ThumbUp /></el-icon>
             {{ reply.likeCount || 0 }}
           </el-button>
           <el-button
@@ -111,7 +111,8 @@
 
 <script setup>
 import { useUserStore } from '@/stores/user'
-import { Goods, Warning } from '@element-plus/icons-vue'
+import { CircleCheckFilled, Warning } from '@element-plus/icons-vue'
+import ThumbUp from './ThumbUp.vue'
 
 const props = defineProps({
   replies: {

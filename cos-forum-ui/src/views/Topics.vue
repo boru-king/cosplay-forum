@@ -56,11 +56,6 @@
 
             <!-- 展区作品列表 -->
             <div class="section-posts" style="margin-top: 30px;">
-              <el-divider>
-                <span style="font-size: 18px; font-weight: 500;">
-                  {{ activeSection ? getSectionName(activeSection) + ' - 作品展示' : '全部作品展示' }}
-                </span>
-              </el-divider>
               <PostList :section="activeSection || null" layout="feed" />
             </div>
           </div>

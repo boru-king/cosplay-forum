@@ -31,13 +31,16 @@ public class AppealServiceImpl implements AppealService {
     private final UserMapper userMapper;
     private final PostService postService;
     private final PunishMapper punishMapper;
+    private final com.cosforum.mapper.CommentMapper commentMapper;
 
     public AppealServiceImpl(AppealMapper appealMapper, UserMapper userMapper, 
-                             PostService postService, PunishMapper punishMapper) {
+                             PostService postService, PunishMapper punishMapper,
+                             com.cosforum.mapper.CommentMapper commentMapper) {
         this.appealMapper = appealMapper;
         this.userMapper = userMapper;
         this.postService = postService;
         this.punishMapper = punishMapper;
+        this.commentMapper = commentMapper;
     }
 
     @Override
@@ -45,17 +48,15 @@ public class AppealServiceImpl implements AppealService {
     public Long createAppeal(Long userId, AppealRequest request) {
         Appeal appeal = new Appeal();
         appeal.setUserId(userId);
-        appeal.setTargetType(request.getTargetType());
         appeal.setTargetId(request.getTargetId());
         appeal.setType(request.getType());
-        appeal.setReason(request.getReason());
         appeal.setContent(request.getContent());
         appeal.setStatus(0); // 待处理
         
         // 设置punishId（如果提供了）
         if (request.getPunishId() != null) {
             appeal.setPunishId(request.getPunishId());
-        } else if ("punish".equals(request.getType()) && "punish".equals(request.getTargetType()) && request.getTargetId() != null) {
+        } else if ("punish".equals(request.getType())) {
             // 如果是处罚申诉且目标类型是处罚，使用targetId作为punishId
             appeal.setPunishId(request.getTargetId());
         }
@@ -83,10 +84,8 @@ public class AppealServiceImpl implements AppealService {
                     .username(user != null ? user.getUsername() : null)
                     .nickname(user != null ? user.getNickname() : null)
                     .punishId(appeal.getPunishId())
-                    .targetType(appeal.getTargetType())
                     .targetId(appeal.getTargetId())
                     .type(appeal.getType())
-                    .reason(appeal.getReason())
                     .content(appeal.getContent())
                     .status(appeal.getStatus())
                     .handleReason(appeal.getHandleReason())
@@ -120,10 +119,8 @@ public class AppealServiceImpl implements AppealService {
                 .username(user != null ? user.getUsername() : null)
                 .nickname(user != null ? user.getNickname() : null)
                 .punishId(appeal.getPunishId())
-                .targetType(appeal.getTargetType())
                 .targetId(appeal.getTargetId())
                 .type(appeal.getType())
-                .reason(appeal.getReason())
                 .content(appeal.getContent())
                 .status(appeal.getStatus())
                 .handleReason(appeal.getHandleReason())
@@ -137,27 +134,35 @@ public class AppealServiceImpl implements AppealService {
 
     @Override
     public IPage<PostResponse> getAppealablePosts(Long userId, Integer page, Integer pageSize) {
-        // 获取用户被驳回或下架的作品（可申诉的作品）
-        com.cosforum.dto.PostQueryRequest rejectedRequest = new com.cosforum.dto.PostQueryRequest();
-        rejectedRequest.setPage(page);
-        rejectedRequest.setPageSize(pageSize);
-        rejectedRequest.setAuthorId(userId);
-        rejectedRequest.setAuditStatus(2); // 被驳回
+        return postService.getAppealablePosts(userId, page, pageSize);
+    }
+
+    @Override
+    public IPage<com.cosforum.dto.CommentResponse> getAppealableComments(Long userId, Integer page, Integer pageSize) {
+        Page<com.cosforum.entity.Comment> commentPage = new Page<>(page, pageSize);
+        // 查询状态为2（删除）或1（隐藏）的评论
+        // 这里假设status=2是被管理员删除/违规的评论
+        LambdaQueryWrapper<com.cosforum.entity.Comment> wrapper = new LambdaQueryWrapper<com.cosforum.entity.Comment>()
+                .eq(com.cosforum.entity.Comment::getUserId, userId)
+                .and(w -> w.eq(com.cosforum.entity.Comment::getStatus, 2)
+                        .or().eq(com.cosforum.entity.Comment::getStatus, 1))
+                .orderByDesc(com.cosforum.entity.Comment::getCreatedAt);
         
-        IPage<PostResponse> rejectedPosts = postService.queryPosts(rejectedRequest, userId);
+        IPage<com.cosforum.entity.Comment> commentIPage = commentMapper.selectPage(commentPage, wrapper);
         
-        // 查询下架的作品（status=1, auditStatus=1）
-        com.cosforum.dto.PostQueryRequest takenDownRequest = new com.cosforum.dto.PostQueryRequest();
-        takenDownRequest.setPage(1);
-        takenDownRequest.setPageSize(pageSize);
-        takenDownRequest.setAuthorId(userId);
-        takenDownRequest.setStatus(1); // 下架
-        takenDownRequest.setAuditStatus(1); // 已通过审核（下架前是已通过的）
-        
-        IPage<PostResponse> takenDownPosts = postService.queryPosts(takenDownRequest, userId);
-        
-        // 合并结果（简化处理，只返回被驳回的作品）
-        return rejectedPosts;
+        return commentIPage.convert(comment -> {
+            User user = userMapper.selectById(comment.getUserId());
+            return com.cosforum.dto.CommentResponse.builder()
+                    .id(comment.getId())
+                    .postId(comment.getPostId())
+                    .userId(comment.getUserId())
+                    .username(user != null ? user.getUsername() : null)
+                    .nickname(user != null ? user.getNickname() : null)
+                    .content(comment.getContent())
+                    .status(comment.getStatus())
+                    .createdAt(comment.getCreatedAt())
+                    .build();
+        });
     }
 
     @Override

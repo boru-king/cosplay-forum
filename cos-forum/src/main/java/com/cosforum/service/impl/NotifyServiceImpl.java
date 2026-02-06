@@ -9,6 +9,7 @@ import com.cosforum.entity.Appeal;
 import com.cosforum.entity.Notify;
 import com.cosforum.mapper.AppealMapper;
 import com.cosforum.mapper.NotifyMapper;
+import com.cosforum.mapper.PostMapper;
 import com.cosforum.service.NotifyService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,10 +19,12 @@ public class NotifyServiceImpl implements NotifyService {
 
     private final NotifyMapper notifyMapper;
     private final AppealMapper appealMapper;
+    private final PostMapper postMapper;
 
-    public NotifyServiceImpl(NotifyMapper notifyMapper, AppealMapper appealMapper) {
+    public NotifyServiceImpl(NotifyMapper notifyMapper, AppealMapper appealMapper, PostMapper postMapper) {
         this.notifyMapper = notifyMapper;
         this.appealMapper = appealMapper;
+        this.postMapper = postMapper;
     }
 
     @Override
@@ -75,13 +78,24 @@ public class NotifyServiceImpl implements NotifyService {
                 if (targetType != null) {
                     Appeal appeal = appealMapper.selectOne(new LambdaQueryWrapper<Appeal>()
                             .eq(Appeal::getUserId, userId)
-                            .eq(Appeal::getTargetType, targetType)
+                            .eq(Appeal::getType, targetType)
                             .eq(Appeal::getTargetId, targetId)
+                            // 申诉时间必须晚于通知时间（确保是针对该次处罚/通知的申诉）
+                            .ge(Appeal::getCreatedAt, notify.getCreatedAt())
                             .orderByDesc(Appeal::getCreatedAt)
                             .last("LIMIT 1"));
                     
                     if (appeal != null) {
                         appealStatus = appeal.getStatus();
+                    }
+                }
+                
+                // 如果是作品下架通知，但作品已经恢复正常（status=0）或审核通过（auditStatus=1），则不显示申诉按钮
+                if ("post_take_down".equals(notify.getType()) && "post".equals(targetType)) {
+                    com.cosforum.entity.Post post = postMapper.selectById(targetId);
+                    if (post != null && (post.getStatus() == 0 || post.getAuditStatus() == 1)) {
+                        // 作品已恢复，不需要申诉，设置为特殊值（例如-1）表示不显示申诉
+                        appealStatus = -1;
                     }
                 }
             }

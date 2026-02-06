@@ -16,79 +16,51 @@
         />
         <el-form :model="form" :rules="rules" ref="formRef" label-width="100px">
           <el-form-item label="标题" prop="title">
-            <el-input v-model="form.title" placeholder="请输入作品标题" maxlength="200" show-word-limit />
+            <el-input v-model="form.title" placeholder="请输入作品标题" maxlength="20" show-word-limit />
           </el-form-item>
-          <el-form-item label="封面图" prop="cover">
-            <el-upload
-              class="cover-uploader"
-              :action="uploadUrl"
-              :show-file-list="false"
-              :on-success="handleCoverSuccess"
-              :on-error="handleUploadError"
-              :headers="uploadHeaders"
-              :data="getUploadData"
-            >
-              <el-image v-if="form.cover" :src="form.cover" class="cover" />
-              <el-icon v-else class="cover-uploader-icon"><Plus /></el-icon>
-            </el-upload>
+          <el-form-item label="内容描述" prop="content">
+            <div style="width: 100%;">
+              <div
+                ref="editorRef"
+                class="rich-editor"
+                contenteditable="true"
+                @input="handleEditorInput"
+                @paste="handlePaste"
+                placeholder="请输入正文 (建议200-2000字)..."
+              ></div>
+              
+              <!-- 工具栏 -->
+              <div style="margin-top: 12px;">
+                <el-upload
+                  :action="uploadUrl"
+                  :show-file-list="false"
+                  :on-success="handleImageSuccess"
+                  :on-error="handleUploadError"
+                  :before-upload="beforeUpload"
+                  :headers="uploadHeaders"
+                  :data="getUploadData"
+                  accept="image/jpeg,image/png"
+                >
+                  <el-button type="primary" plain>
+                    <el-icon style="margin-right: 4px"><Picture /></el-icon> 插入图片
+                  </el-button>
+                </el-upload>
+                <div style="margin-top: 4px; color: #909399; font-size: 12px;">
+                  支持 JPG/PNG 格式，单张不超过 10MB。
+                </div>
+              </div>
+            </div>
           </el-form-item>
-          <el-form-item label="作品图片">
-            <el-upload
-              :action="uploadUrl"
-              list-type="picture-card"
-              :on-success="handleImageSuccess"
-              :on-error="handleUploadError"
-              :on-remove="handleRemove"
-              :limit="9"
-              :headers="uploadHeaders"
-              :data="getUploadData"
-              :file-list="imageFileList"
-            >
-              <el-icon><Plus /></el-icon>
-            </el-upload>
-          </el-form-item>
-          <el-form-item label="内容描述">
-            <el-input
-              v-model="form.content"
-              type="textarea"
-              :rows="6"
-              placeholder="请输入作品描述"
-            />
-          </el-form-item>
-          <el-form-item label="角色标签">
+          <el-form-item label="标签">
             <el-select
-              v-model="form.roleTags"
+              v-model="form.tags"
               multiple
               filterable
               allow-create
-              placeholder="选择或输入角色标签"
+              placeholder="选择或输入标签"
               style="width: 100%"
             >
-              <el-option v-for="tag in roleTags" :key="tag" :label="tag" :value="tag" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="番剧标签">
-            <el-select
-              v-model="form.seriesTags"
-              multiple
-              filterable
-              allow-create
-              placeholder="选择或输入番剧标签"
-              style="width: 100%"
-            >
-              <el-option v-for="tag in seriesTags" :key="tag" :label="tag" :value="tag" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="风格标签">
-            <el-select
-              v-model="form.styleTags"
-              multiple
-              filterable
-              allow-create
-              placeholder="选择或输入风格标签"
-              style="width: 100%"
-            >
-              <el-option v-for="tag in styleTags" :key="tag" :label="tag" :value="tag" />
+              <el-option v-for="tag in tagOptions" :key="tag" :label="tag" :value="tag" />
             </el-select>
           </el-form-item>
           <el-form-item label="展区选择">
@@ -124,13 +96,13 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, computed } from 'vue'
+import { ref, reactive, onMounted, computed, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { postApi } from '@/api/post'
 import { tagApi } from '@/api/tag'
 import { ElMessage } from 'element-plus'
-import { Plus } from '@element-plus/icons-vue'
+import { Plus, Picture } from '@element-plus/icons-vue'
 import Header from '@/components/Header.vue'
 
 const router = useRouter()
@@ -162,12 +134,9 @@ const getUploadData = () => {
 
 const form = reactive({
   title: '',
-  cover: '',
   images: [],
   content: '',
-  roleTags: [],
-  seriesTags: [],
-  styleTags: [],
+  tags: [],
   watermarkFlag: false,
   status: 0,
   section: '其他' // 展区：技巧/妆造/展会/其他，默认值为"其他"
@@ -184,9 +153,7 @@ const imageFileList = computed(() => {
   }))
 })
 
-const roleTags = ref([])
-const seriesTags = ref([])
-const styleTags = ref([])
+const tagOptions = ref([])
 
 const rules = {
   title: [{ required: true, message: '请输入标题', trigger: 'blur' }]
@@ -194,35 +161,50 @@ const rules = {
 
 const loadTags = async () => {
   try {
-    const [role, series, style] = await Promise.all([
-      tagApi.getHotTags('role', 20),
-      tagApi.getHotTags('series', 20),
-      tagApi.getHotTags('style', 20)
-    ])
-    roleTags.value = role.map(t => t.name)
-    seriesTags.value = series.map(t => t.name)
-    styleTags.value = style.map(t => t.name)
+    const tags = await tagApi.getHotTags(null, 50)
+    tagOptions.value = tags.map(t => t.name)
   } catch (error) {
     console.error('加载标签失败:', error)
   }
 }
 
+const beforeUpload = (file) => {
+  const isJPGOrPNG = file.type === 'image/jpeg' || file.type === 'image/png'
+  const isLt10M = file.size / 1024 / 1024 < 10
 
-const handleCoverSuccess = (response) => {
-  console.log('封面图上传响应:', response)
-  // Element Plus Upload 组件使用原生 XMLHttpRequest，不会经过 axios 拦截器
-  if (response && response.code === 0 && response.data && response.data.url) {
-    form.cover = response.data.url
-  } else {
-    ElMessage.error(response?.message || '封面图上传失败')
+  if (!isJPGOrPNG) {
+    ElMessage.error('只能上传 JPG/PNG 格式的图片!')
+    return false
   }
+  if (!isLt10M) {
+    ElMessage.error('图片大小不能超过 10MB!')
+    return false
+  }
+  
+  // 计算当前正文中实际包含的图片数量
+  // 直接查询 DOM 元素，比依赖 form.content 更准确，能避免 input 事件未触发导致的状态不同步问题
+  let currentImageCount = 0
+  if (editorRef.value) {
+    currentImageCount = editorRef.value.getElementsByTagName('img').length
+  } else {
+    currentImageCount = (form.content.match(/\[img:.*?\]/g) || []).length
+  }
+  
+  if (currentImageCount >= 9) {
+    ElMessage.warning('最多只能上传 9 张图片')
+    return false
+  }
+  return true
 }
 
 const handleImageSuccess = (response) => {
   console.log('图片上传响应:', response)
   // Element Plus Upload 组件使用原生 XMLHttpRequest，不会经过 axios 拦截器
   if (response && response.code === 0 && response.data && response.data.url) {
-    form.images.push(response.data.url)
+    const imageUrl = response.data.url
+    // 插入到编辑器
+    insertImageToContent(imageUrl)
+    form.images.push(imageUrl)
   } else {
     ElMessage.error(response?.message || '图片上传失败')
   }
@@ -232,6 +214,101 @@ const handleUploadError = (error) => {
   console.error('上传失败:', error)
   ElMessage.error('文件上传失败，请重试')
 }
+
+const editorRef = ref(null)
+
+const handleEditorInput = () => {
+  if (!editorRef.value) return
+  // 将 HTML 内容转换为自定义格式 [img:url]
+  form.content = parseHtmlToContent(editorRef.value.innerHTML)
+}
+
+const handlePaste = (e) => {
+  e.preventDefault()
+  const text = e.clipboardData.getData('text/plain')
+  document.execCommand('insertText', false, text)
+}
+
+const parseHtmlToContent = (html) => {
+  // 创建临时 DOM 解析
+  const tempDiv = document.createElement('div')
+  tempDiv.innerHTML = html
+  
+  // 处理图片
+  const images = tempDiv.getElementsByTagName('img')
+  for (let i = images.length - 1; i >= 0; i--) {
+    const img = images[i]
+    const src = img.getAttribute('src')
+    const textNode = document.createTextNode(`\n[img:${src}]\n`)
+    img.parentNode.replaceChild(textNode, img)
+  }
+  
+  // 获取文本并处理换行 (简单的处理，不同浏览器可能不同)
+  // Chrome 使用 <div> 换行
+  let text = tempDiv.innerText
+  // 移除多余的连续换行
+  return text
+}
+
+const parseContentToHtml = (content) => {
+  if (!content) return ''
+  // 转义 HTML 特殊字符防止 XSS
+  let html = content
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;")
+  
+  // 还原图片标签
+  html = html.replace(/\[img:(.*?)\]/g, '<img src="$1" class="editor-image" />')
+  
+  // 处理换行
+  html = html.replace(/\n/g, '<br>')
+  
+  return html
+}
+
+const insertImageToContent = (url) => {
+  if (!url) return
+  
+  // 获取编辑器焦点
+  if (editorRef.value) {
+    editorRef.value.focus()
+    
+    // 检查是否有选区，如果没有则手动聚焦
+    const selection = window.getSelection()
+    if (selection.rangeCount === 0 || !editorRef.value.contains(selection.anchorNode)) {
+      // 移动光标到末尾
+      const range = document.createRange()
+      range.selectNodeContents(editorRef.value)
+      range.collapse(false)
+      selection.removeAllRanges()
+      selection.addRange(range)
+    }
+    
+    // 插入图片
+    // 使用 execCommand 兼容性好，且能处理撤销栈
+    const imgHtml = `<img src="${url}" class="editor-image" />`
+    document.execCommand('insertHTML', false, imgHtml)
+    // 插入换行，方便继续输入
+    document.execCommand('insertHTML', false, '<br>')
+    
+    // 触发 input 事件更新 form.content
+    handleEditorInput()
+    
+    ElMessage.success('图片已插入到正文')
+  }
+}
+
+// 监听 draft 加载
+watch(() => form.content, (newVal) => {
+  // 只有当编辑器为空或者内容不一致时（且不是正在输入时）才更新
+  // 这里简化处理：如果是首次加载草稿（editor 为空），则设置内容
+  if (editorRef.value && !editorRef.value.innerHTML.trim() && newVal) {
+    editorRef.value.innerHTML = parseContentToHtml(newVal)
+  }
+}, { immediate: true })
 
 const handleRemove = (file) => {
   // 处理编辑模式下的图片删除
@@ -253,7 +330,6 @@ const loadPost = async () => {
   try {
     const post = await postApi.getPostById(postId.value)
     form.title = post.title || ''
-    form.cover = post.cover || ''
     form.images = post.images || []
     form.content = post.content || ''
     form.roleTags = post.roleTags || []
@@ -269,7 +345,35 @@ const loadPost = async () => {
   }
 }
 
+const syncImagesFromContent = () => {
+  // 优先从编辑器 DOM 获取图片列表，确保与所见即所得一致，且与上传限制校验逻辑保持一致
+  if (editorRef.value) {
+    const imgs = editorRef.value.getElementsByTagName('img')
+    // 使用 Array.from 将 HTMLCollection 转换为数组，并提取 src
+    form.images = Array.from(imgs)
+      .map(img => img.getAttribute('src'))
+      .filter(src => src)
+      
+    // 同时更新 content，确保 content 与 DOM 也是同步的（防止 input 事件漏掉）
+    form.content = parseHtmlToContent(editorRef.value.innerHTML)
+  } else {
+    // 降级方案：从 content 文本提取
+    const matches = form.content.match(/\[img:(.*?)\]/g)
+    if (matches) {
+      form.images = matches.map(tag => {
+        const match = tag.match(/\[img:(.*?)\]/)
+        return match ? match[1] : null
+      }).filter(url => url)
+    } else {
+      form.images = []
+    }
+  }
+}
+
 const handleSubmit = async () => {
+  // 提交前再次同步内容，确保 form.images 与编辑器内容一致
+  syncImagesFromContent()
+  
   await formRef.value.validate()
   loading.value = true
   try {
@@ -280,14 +384,14 @@ const handleSubmit = async () => {
       if (auditReason.value) {
         await postApi.resubmitForAudit(postId.value)
       }
-      ElMessage.success('修改成功，作品已重新提交审核')
+      ElMessage.success('修改成功')
       router.push(`/posts/${postId.value}`)
     } else {
       // 新建模式：创建作品
       // 确保发布时status为0（正常状态），而不是2（草稿状态）
       const submitForm = { ...form, status: 0 }
       await postApi.createPost(submitForm)
-      ElMessage.success('发布成功，作品正在审核中，审核通过后将会显示')
+      ElMessage.success('发布成功')
       router.push(`/user/${userStore.userInfo.id}`)
     }
   } catch (error) {
@@ -301,6 +405,9 @@ const handleSubmit = async () => {
 
 const handleSaveDraft = async () => {
   try {
+    // 保存前同步图片列表
+    syncImagesFromContent()
+    
     // 保存草稿时，确保status为2（草稿状态）
     const draftForm = { ...form, status: 2 }
     const savedDraftId = await postApi.saveOrUpdateDraft(draftForm)
@@ -316,14 +423,11 @@ const loadDraft = async () => {
   try {
     const draft = await postApi.getDraft()
     if (draft) {
-      draftId.value = draft.id
-      form.title = draft.title || ''
-      form.cover = draft.cover || ''
-      form.images = draft.images || []
-      form.content = draft.content || ''
-      form.roleTags = draft.roleTags || []
-      form.seriesTags = draft.seriesTags || []
-      form.styleTags = draft.styleTags || []
+                draftId.value = draft.id
+                form.title = draft.title || ''
+                form.images = draft.images || []
+                form.content = draft.content || ''
+                form.tags = draft.tags || []
       form.watermarkFlag = draft.watermarkFlag === 1
       form.section = draft.section || '其他'
       ElMessage.info('已恢复上次保存的草稿')
@@ -360,25 +464,40 @@ onMounted(() => {
   padding: 0 20px;
 }
 
-.cover-uploader {
-  width: 200px;
-}
-
-.cover {
-  width: 200px;
-  height: 200px;
-  object-fit: cover;
-}
-
-.cover-uploader-icon {
-  font-size: 28px;
-  color: #8c939d;
-  width: 200px;
-  height: 200px;
-  line-height: 200px;
-  text-align: center;
-  border: 1px dashed #d9d9d9;
+.rich-editor {
+  width: 100%;
+  min-height: 400px;
+  max-height: 800px;
+  overflow-y: auto;
+  padding: 12px;
+  border: 1px solid #dcdfe6;
   border-radius: 4px;
+  background-color: #fff;
+  transition: border-color 0.2s;
+  outline: none;
+  line-height: 1.6;
+  font-size: 14px;
+  white-space: pre-wrap;
+}
+
+.rich-editor:focus {
+  border-color: #409eff;
+}
+
+/* 编辑器内的图片样式 */
+:deep(.editor-image) {
+  max-width: 80%;
+  display: block;
+  margin: 10px 0;
+  border-radius: 4px;
+  cursor: default;
+}
+
+/* 占位符样式 (纯 CSS 实现) */
+.rich-editor:empty:before {
+  content: attr(placeholder);
+  color: #a8abb2;
+  pointer-events: none;
 }
 </style>
 

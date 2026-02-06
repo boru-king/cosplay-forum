@@ -75,7 +75,7 @@
             <el-col :span="6">
               <el-statistic title="总点赞数" :value="statistics.totalLikes">
                 <template #prefix>
-                  <el-icon><Goods /></el-icon>
+                  <el-icon><ThumbUp /></el-icon>
                 </template>
               </el-statistic>
             </el-col>
@@ -120,80 +120,6 @@
 
         <!-- 内容审核标签页 -->
         <el-tab-pane label="内容审核" name="audit">
-          <el-tabs v-model="auditSubTab" type="card" style="margin-bottom: 20px">
-            <!-- 待审核作品 -->
-            <el-tab-pane label="待审核作品" name="pending">
-              <el-card>
-                <template #header>
-                  <div class="card-header">
-                    <h2>待审核作品</h2>
-                    <div style="display: flex; gap: 10px;">
-                      <el-button 
-                        type="success" 
-                        :disabled="selectedPosts.length === 0"
-                        @click="handleBatchApprove"
-                      >
-                        一键通过 ({{ selectedPosts.length }})
-                      </el-button>
-                      <el-button 
-                        type="danger" 
-                        :disabled="selectedPosts.length === 0"
-                        @click="handleBatchReject"
-                      >
-                        一键驳回 ({{ selectedPosts.length }})
-                      </el-button>
-                      <el-button type="primary" @click="loadPendingPosts">刷新</el-button>
-                    </div>
-                  </div>
-                </template>
-                <el-table 
-                  ref="pendingPostsTableRef"
-                  :data="pendingPosts" 
-                  v-loading="loading" 
-                  stripe
-                  @selection-change="handleSelectionChange"
-                >
-          <el-table-column type="selection" width="55" />
-          <el-table-column prop="id" label="ID" width="80" />
-          <el-table-column prop="title" label="标题" min-width="200" />
-          <el-table-column prop="authorName" label="作者" width="120" />
-          <el-table-column prop="createdAt" label="发布时间" width="180">
-            <template #default="{ row }">
-              {{ formatTime(row.createdAt) }}
-            </template>
-          </el-table-column>
-                  <el-table-column label="操作" width="350" fixed="right">
-                    <template #default="{ row }">
-                      <el-button type="primary" size="small" @click="handleViewPost(row)">
-                        查看
-                      </el-button>
-                      <el-button type="success" size="small" @click="handleApprove(row)">
-                        通过
-                      </el-button>
-                      <el-button type="danger" size="small" @click="handleReject(row)">
-                        驳回
-                      </el-button>
-                      <el-button type="warning" size="small" @click="handleDelete(row)">
-                        删除
-                      </el-button>
-                    </template>
-                  </el-table-column>
-                </el-table>
-                <el-pagination
-                  v-model:current-page="pagination.page"
-                  v-model:page-size="pagination.pageSize"
-                  :total="pagination.total"
-                  :page-sizes="[10, 20, 50]"
-                  layout="total, sizes, prev, pager, next"
-                  @size-change="handleSizeChange"
-                  @current-change="handlePageChange"
-                  style="margin-top: 20px"
-                />
-              </el-card>
-            </el-tab-pane>
-
-            <!-- 已发布作品 -->
-            <el-tab-pane label="已发布作品" name="published">
               <el-card>
                 <template #header>
                   <div class="card-header">
@@ -271,8 +197,6 @@
                   style="margin-top: 20px"
                 />
               </el-card>
-            </el-tab-pane>
-          </el-tabs>
         </el-tab-pane>
 
         <!-- 举报管理标签页 -->
@@ -470,7 +394,6 @@
                   {{ getAppealTypeName(row.type) }}
                 </template>
               </el-table-column>
-              <el-table-column prop="reason" label="申诉原因" min-width="150" show-overflow-tooltip />
               <el-table-column prop="content" label="申诉内容" min-width="200" show-overflow-tooltip />
               <el-table-column label="状态" width="100">
                 <template #default="{ row }">
@@ -776,8 +699,21 @@
     <!-- 举报内容详情对话框 -->
     <el-dialog v-model="contentDialogVisible" title="举报内容详情" width="600px">
       <div style="white-space: pre-wrap; max-height: 500px; overflow-y: auto; padding: 10px; background-color: #f5f7fa; border-radius: 4px;">
-        <div style="margin-bottom: 10px;">{{ currentContent }}</div>
-        <div v-if="currentImages && currentImages.length > 0" style="border-top: 1px solid #e4e7ed; padding-top: 10px;">
+        <div v-for="(segment, index) in parsedContentSegments" :key="index" style="margin-bottom: 10px;">
+          <template v-if="segment.type === 'text'">
+            {{ segment.content }}
+          </template>
+          <template v-else-if="segment.type === 'image'">
+            <el-image
+              :src="segment.content"
+              :preview-src-list="[segment.content]"
+              fit="contain"
+              style="max-width: 100%; max-height: 300px; border-radius: 4px; display: block; margin: 5px 0;"
+            />
+          </template>
+        </div>
+        
+        <div v-if="currentImages && currentImages.length > 0 && !hasInlineImages" style="border-top: 1px solid #e4e7ed; padding-top: 10px;">
           <p style="margin-bottom: 10px; color: #606266;">相关图片：</p>
           <div style="display: flex; flex-wrap: wrap; gap: 10px;">
             <el-image
@@ -799,13 +735,14 @@
 </template>
 
 <script setup>
-import { ref, onMounted, watch } from 'vue'
+import { ref, onMounted, watch, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   User, UserFilled, Document, Check, Clock, Close,
-  View, Goods, Star, ChatDotRound, Search, ArrowDown,
+  View, CircleCheckFilled, Star, ChatDotRound, Search, ArrowDown,
   Warning, ChatLineRound, Lock, Unlock
 } from '@element-plus/icons-vue'
+import ThumbUp from '@/components/ThumbUp.vue'
 import { adminApi } from '@/api/admin'
 import { 
   getSensitiveWords, 
@@ -817,7 +754,7 @@ import { getReports, processReport } from '@/api/report'
 import Header from '@/components/Header.vue'
 
 const activeTab = ref('statistics')
-const auditSubTab = ref('pending')
+const auditSubTab = ref('published')
 
 const statistics = ref({
   totalUsers: 0,
@@ -1411,7 +1348,8 @@ const confirmRejectAppeal = async () => {
 const getAppealTypeName = (type) => {
   const typeMap = {
     punish: '处罚申诉',
-    content: '内容申诉',
+    post: '作品申诉',
+    comment: '评论申诉',
     account: '账号申诉'
   }
   return typeMap[type] || type
@@ -1470,6 +1408,37 @@ const reportsLoading = ref(false)
 const contentDialogVisible = ref(false)
 const currentContent = ref('')
 const currentImages = ref([])
+
+// 解析内容的计算属性
+const parsedContentSegments = computed(() => {
+  const segments = []
+  const regex = /\[img:(.*?)\]/g
+  let lastIndex = 0
+  let match
+
+  if (!currentContent.value) return []
+
+  while ((match = regex.exec(currentContent.value)) !== null) {
+    if (match.index > lastIndex) {
+      const text = currentContent.value.substring(lastIndex, match.index)
+      if (text) {
+        segments.push({ type: 'text', content: text })
+      }
+    }
+    segments.push({ type: 'image', content: match[1] })
+    lastIndex = regex.lastIndex
+  }
+
+  if (lastIndex < currentContent.value.length) {
+    segments.push({ type: 'text', content: currentContent.value.substring(lastIndex) })
+  }
+
+  return segments
+})
+
+const hasInlineImages = computed(() => {
+  return parsedContentSegments.value.some(segment => segment.type === 'image')
+})
 
 const handleViewContent = (row) => {
   currentContent.value = row.fullContent || row.targetContent || '无内容'
@@ -1698,23 +1667,23 @@ watch(activeTab, (newTab) => {
     loadAppeals()
   } else if (newTab === 'reports' && reports.value.length === 0) {
     loadReports()
-  } else if (newTab === 'audit' && auditSubTab.value === 'published' && publishedPosts.value.length === 0) {
+  } else if (newTab === 'audit' && publishedPosts.value.length === 0) {
     loadPublishedPosts()
   } else if (newTab === 'sensitive-words' && sensitiveWords.value.length === 0) {
     loadSensitiveWords()
   }
 })
 
-// 监听内容审核子标签页切换
-watch(auditSubTab, (newTab) => {
-  if (newTab === 'published' && publishedPosts.value.length === 0) {
-    loadPublishedPosts()
-  }
-})
+// 监听内容审核子标签页切换 - 已移除
+// watch(auditSubTab, (newTab) => {
+//   if (newTab === 'published' && publishedPosts.value.length === 0) {
+//     loadPublishedPosts()
+//   }
+// })
 
 onMounted(() => {
   loadStatistics()
-  loadPendingPosts()
+  // loadPendingPosts() // 暂时移除待审核加载，因为该功能已隐藏
   if (activeTab.value === 'appeals') {
     loadAppeals()
   }

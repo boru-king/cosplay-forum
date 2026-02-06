@@ -65,7 +65,7 @@
                 v-if="userStore.token"
                 :type="comment.isLiked ? 'primary' : 'default'"
               >
-                <el-icon><Goods /></el-icon>
+                <el-icon><ThumbUp /></el-icon>
                 {{ comment.likeCount || 0 }}
               </el-button>
               <el-button
@@ -124,7 +124,7 @@
                     v-if="userStore.token"
                     :type="reply.isLiked ? 'primary' : 'default'"
                   >
-                    <el-icon><Goods /></el-icon>
+                    <el-icon><ThumbUp /></el-icon>
                     {{ reply.likeCount || 0 }}
                   </el-button>
                   <el-button
@@ -287,7 +287,8 @@ import { useUserStore } from '@/stores/user'
 import { commentApi } from '@/api/comment'
 import { createReport } from '@/api/report'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Goods, Warning } from '@element-plus/icons-vue'
+import { CircleCheckFilled, Warning } from '@element-plus/icons-vue'
+import ThumbUp from './ThumbUp.vue'
 import CommentReplies from './CommentReplies.vue'
 
 const props = defineProps({

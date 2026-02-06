@@ -70,20 +70,6 @@
                 {{ post.isFeatured ? '取消精华' : '精华' }}
               </el-button>
               <el-button
-                :type="post.isLiked ? 'danger' : 'default'"
-                @click="handleLike"
-              >
-                <el-icon><Goods /></el-icon>
-                {{ post.likeCount }}
-              </el-button>
-              <el-button
-                :type="post.isFavorited ? 'warning' : 'default'"
-                @click="handleFavorite"
-              >
-                <el-icon><Star /></el-icon>
-                收藏
-              </el-button>
-              <el-button
                 v-if="isOwnPost"
                 type="danger"
                 @click="handleDelete"
@@ -104,27 +90,72 @@
           </div>
         </div>
         <div class="post-content">
-          <div v-if="post.images && post.images.length > 0" class="post-images">
-            <el-image
-              v-for="(img, index) in post.images"
+          <template v-for="(segment, index) in parsedContent" :key="index">
+            <div v-if="segment.type === 'text'" class="post-text">{{ segment.content }}</div>
+            
+            <div v-else-if="segment.type === 'image-group'" class="post-image-group">
+              <!-- 单张图片 -->
+              <div v-if="segment.images.length === 1" class="post-mixed-image-wrapper">
+                <el-image 
+                  :src="segment.images[0]" 
+                  class="post-mixed-image" 
+                  fit="contain"
+                  :preview-src-list="allImages"
+                  :initial-index="getImageIndex(segment.images[0])"
+                  lazy
+                />
+              </div>
+              <!-- 多张图片网格显示 -->
+              <div v-else class="post-mixed-grid" :style="getGridStyle(segment.images.length)">
+                <div 
+                  v-for="(img, imgIndex) in segment.images" 
+                  :key="imgIndex" 
+                  class="grid-item"
+                >
+                  <el-image 
+                    :src="img" 
+                    class="grid-image"
+                    fit="cover"
+                    :preview-src-list="allImages"
+                    :initial-index="getImageIndex(img)"
+                    lazy
+                  />
+                </div>
+              </div>
+            </div>
+          </template>
+
+          <!-- Unused Images Gallery (Images not inserted in content) -->
+          <div v-if="unusedImages.length > 0" class="post-gallery-grid">
+            <div 
+              v-for="(img, index) in unusedImages"
               :key="index"
-              :src="img"
-              fit="contain"
-              :preview-src-list="post.images"
-              :initial-index="index"
-              class="post-image"
-            />
+              class="gallery-item-wrapper"
+            >
+              <el-image
+                :src="img"
+                fit="cover"
+                :preview-src-list="allImages"
+                :initial-index="getImageIndex(img)"
+                class="gallery-image"
+                lazy
+              />
+            </div>
           </div>
-          <div class="post-text" v-html="post.content"></div>
+
           <div class="post-tags">
             <el-tag v-for="tag in allTags" :key="tag" class="tag-item">{{ tag }}</el-tag>
           </div>
         </div>
         <div class="post-stats">
-          <span><el-icon><View /></el-icon> {{ post.viewCount }} 浏览</span>
-          <span><el-icon><Goods /></el-icon> {{ post.likeCount }} 点赞</span>
-          <span><el-icon><Star /></el-icon> {{ post.favCount }} 收藏</span>
-          <span><el-icon><ChatDotRound /></el-icon> {{ post.commentCount }} 评论</span>
+          <span class="stat-item"><el-icon><View /></el-icon> {{ post.viewCount }} 浏览</span>
+          <span class="stat-item interactable like" :class="{ active: post.isLiked }" @click="handleLike">
+            <el-icon><ThumbUp /></el-icon> {{ post.likeCount }} 点赞
+          </span>
+          <span class="stat-item interactable favorite" :class="{ active: post.isFavorited }" @click="handleFavorite">
+            <el-icon><Star /></el-icon> {{ post.favCount }} 收藏
+          </span>
+          <span class="stat-item"><el-icon><ChatDotRound /></el-icon> {{ post.commentCount }} 评论</span>
         </div>
       </el-card>
 
@@ -237,7 +268,8 @@ import { useUserStore } from '@/stores/user'
 import { postApi } from '@/api/post'
 import { createReport } from '@/api/report'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { View, Goods, Star, ChatDotRound, Plus, Delete, Top } from '@element-plus/icons-vue'
+import { View, Star, ChatDotRound, Plus, Delete, Top } from '@element-plus/icons-vue'
+import ThumbUp from '@/components/ThumbUp.vue'
 import Header from '@/components/Header.vue'
 import CommentList from '@/components/CommentList.vue'
 import request from '@/utils/request'
@@ -259,12 +291,86 @@ const isAdmin = computed(() => {
 
 const allTags = computed(() => {
   if (!post.value) return []
-  const tags = []
-  if (post.value.roleTags) tags.push(...post.value.roleTags)
-  if (post.value.seriesTags) tags.push(...post.value.seriesTags)
-  if (post.value.styleTags) tags.push(...post.value.styleTags)
-  return tags
+  return post.value.tags || []
 })
+
+const parsedContent = computed(() => {
+  if (!post.value || !post.value.content) return []
+  
+  const segments = []
+  // Regex to match [img:url]
+  const regex = /\[img:(.*?)\]/g
+  let lastIndex = 0
+  let match
+  
+  let imageBuffer = []
+  
+  const flushImages = () => {
+    if (imageBuffer.length > 0) {
+      segments.push({
+        type: 'image-group',
+        images: [...imageBuffer]
+      })
+      imageBuffer = []
+    }
+  }
+  
+  while ((match = regex.exec(post.value.content)) !== null) {
+    if (match.index > lastIndex) {
+      const text = post.value.content.substring(lastIndex, match.index)
+      // 如果只有空白字符，则忽略（视为图片连续），否则视为文本段落
+      if (text.trim()) {
+        flushImages()
+        segments.push({
+          type: 'text',
+          content: text
+        })
+      }
+    }
+    imageBuffer.push(match[1])
+    lastIndex = regex.lastIndex
+  }
+  
+  flushImages()
+  
+  if (lastIndex < post.value.content.length) {
+    const text = post.value.content.substring(lastIndex)
+    if (text.trim()) {
+      segments.push({
+        type: 'text',
+        content: text
+      })
+    }
+  }
+  
+  return segments
+})
+
+const getGridStyle = (count) => {
+  let cols = 3
+  if (count === 2 || count === 4) cols = 2
+  return {
+    display: 'grid',
+    gridTemplateColumns: `repeat(${cols}, 1fr)`,
+    gap: '6px',
+    margin: '10px 0'
+  }
+}
+
+const allImages = computed(() => {
+  if (!post.value || !post.value.images) return []
+  return post.value.images
+})
+
+const unusedImages = computed(() => {
+  const all = allImages.value
+  const content = post.value.content || ''
+  return all.filter(img => !content.includes(img))
+})
+
+const getImageIndex = (url) => {
+  return allImages.value.indexOf(url)
+}
 
 const loadPost = async () => {
   try {
@@ -645,22 +751,63 @@ onMounted(() => {
   margin: 20px 0;
 }
 
-.post-images {
+.post-gallery-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
   margin-bottom: 20px;
 }
 
-.post-image {
+.gallery-item-wrapper {
+  aspect-ratio: 1 / 1;
   width: 100%;
-  height: 300px;
+  overflow: hidden;
+}
+
+.gallery-image {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.post-mixed-image-wrapper {
+  text-align: center;
+  margin: 10px 0;
+}
+
+.post-mixed-image {
+  max-width: 100%;
+  max-height: 600px;
+  border-radius: 4px;
+}
+
+.grid-item {
+  aspect-ratio: 1 / 1;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 4px;
+  background-color: #f5f7fa;
+}
+
+.grid-image {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 .post-text {
   line-height: 1.8;
   color: #606266;
   margin-bottom: 20px;
+}
+
+/* Ensure images in content (mixed layout) are responsive */
+:deep(.post-text img) {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 10px auto;
+  border-radius: 4px;
 }
 
 .post-tags {
@@ -681,6 +828,30 @@ onMounted(() => {
 
 .post-stats .el-icon {
   margin-right: 4px;
+}
+
+.stat-item {
+  display: flex;
+  align-items: center;
+}
+
+.stat-item.interactable {
+  cursor: pointer;
+  transition: all 0.3s;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+.stat-item.interactable:hover {
+  background-color: #f5f7fa;
+}
+
+.stat-item.like.active {
+  color: #F56C6C;
+}
+
+.stat-item.favorite.active {
+  color: #E6A23C;
 }
 </style>
 
