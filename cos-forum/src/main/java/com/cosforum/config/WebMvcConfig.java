@@ -18,9 +18,15 @@ public class WebMvcConfig implements WebMvcConfigurer {
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
         // 配置静态资源访问（使用相对路径）
         Path uploadDirPath = Paths.get(uploadPath).toAbsolutePath().normalize();
-        String uploadDir = uploadDirPath.toString();
+        String uploadDirUri = uploadDirPath.toUri().toString();
+        
+        // 标准上传路径映射
         registry.addResourceHandler("/uploads/**")
-                .addResourceLocations("file:" + uploadDir + "/");
+                .addResourceLocations(uploadDirUri);
+                
+        // 兼容旧数据或错误路径：允许直接访问根目录下的图片文件
+        registry.addResourceHandler("/*.jpg", "/*.jpeg", "/*.png", "/*.gif", "/*.webp", "/*.bmp")
+                .addResourceLocations(uploadDirUri);
     }
 }
 

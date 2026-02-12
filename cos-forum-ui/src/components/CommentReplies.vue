@@ -5,113 +5,106 @@
       :key="reply.id"
       class="reply-item"
     >
-      <div class="reply-content-wrapper">
-        <el-avatar :src="reply.avatar" :size="28">
-          {{ reply.nickname?.charAt(0) || reply.username?.charAt(0) }}
-        </el-avatar>
-        <div class="reply-content">
-          <div class="reply-header">
-            <span class="username">{{ reply.nickname || reply.username }}</span>
-            <span class="time">{{ formatTime(reply.createdAt) }}</span>
+      <div class="reply-main-row">
+        <div class="reply-avatar-col">
+          <el-avatar :src="reply.avatar" :size="24" class="reply-avatar">
+            {{ reply.nickname?.charAt(0) || reply.username?.charAt(0) }}
+          </el-avatar>
+        </div>
+        
+        <div class="reply-content-col">
+          <div class="reply-info">
+            <span class="reply-username" :class="{ 'is-author': reply.userId === postAuthorId }">
+              {{ reply.nickname || reply.username }}
+            </span>
+            <span v-if="reply.userId === postAuthorId" class="author-tag">楼主</span>
+            <span class="reply-time">{{ formatTime(reply.createdAt) }}</span>
           </div>
-        <div class="reply-text" v-html="formatReplyContent(reply)"></div>
-        <div class="reply-actions">
-          <el-button
-            text
-            size="small"
-            @click="handleLike(reply)"
-            v-if="userStore.token"
-            :type="reply.isLiked ? 'primary' : 'default'"
-          >
-            <el-icon><ThumbUp /></el-icon>
-            {{ reply.likeCount || 0 }}
-          </el-button>
-          <el-button
-            text
-            size="small"
-            @click="$emit('reply', reply)"
-            v-if="userStore.token"
-          >
-            回复
-          </el-button>
-          <el-button
-            text
-            size="small"
-            type="danger"
-            @click="$emit('delete', reply)"
-            v-if="userStore.userInfo?.id === reply.userId || userStore.userInfo?.id === postAuthorId"
-          >
-            删除
-          </el-button>
-          <el-button
-            text
-            size="small"
-            type="warning"
-            @click="$emit('report', reply)"
-            v-if="userStore.token && userStore.userInfo?.id !== reply.userId"
-          >
-            <el-icon><Warning /></el-icon>
-            举报
-          </el-button>
-        </div>
+
+          <div class="reply-text" v-html="formatReplyContent(reply)"></div>
+
+          <div class="reply-actions">
+            <span 
+              class="action-btn" 
+              :class="{ active: reply.isLiked }"
+              @click="handleLike(reply)"
+            >
+              <el-icon><ThumbUp /></el-icon>
+              {{ reply.likeCount || '赞' }}
+            </span>
+            <span class="action-btn" @click="$emit('reply', reply)">
+              回复
+            </span>
+            
+            <!-- 更多操作下拉菜单 -->
+            <el-dropdown trigger="click" size="small" v-if="userStore.token">
+              <span class="action-btn more-btn">
+                <el-icon><MoreFilled /></el-icon>
+              </span>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item 
+                    v-if="userStore.userInfo?.id === reply.userId || userStore.userInfo?.id === postAuthorId"
+                    @click="$emit('delete', reply)"
+                    class="danger-text"
+                  >
+                    删除
+                  </el-dropdown-item>
+                  <el-dropdown-item 
+                    v-if="userStore.userInfo?.id !== reply.userId"
+                    @click="$emit('report', reply)"
+                  >
+                    举报
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+          </div>
+
+          <!-- 回复表单 -->
+          <div v-if="replyTo === reply.id" class="inline-reply-form">
+            <el-input
+              :model-value="replyContent"
+              @input="handleInput"
+              type="textarea"
+              :rows="2"
+              :placeholder="`回复 @${reply.nickname || reply.username}:`"
+              class="reply-textarea"
+            />
+            <div class="form-actions">
+              <el-button size="small" @click="$emit('cancel-reply')">取消</el-button>
+              <el-button size="small" type="primary" @click="$emit('submit-reply', reply)" :loading="loading">
+                发布
+              </el-button>
+            </div>
+          </div>
+
+          <!-- 递归显示更深层的回复 -->
+          <CommentReplies
+            v-if="reply.replies && reply.replies.length > 0"
+            :replies="reply.replies"
+            :reply-to="replyTo"
+            :reply-content="replyContent"
+            :mentioned-users="mentionedUsers"
+            :post-author-id="postAuthorId"
+            :loading="loading"
+            @reply="$emit('reply', $event)"
+            @submit-reply="$emit('submit-reply', $event)"
+            @cancel-reply="$emit('cancel-reply')"
+            @delete="$emit('delete', $event)"
+            @like="$emit('like', $event)"
+            @report="$emit('report', $event)"
+            @update:reply-content="$emit('update:reply-content', $event)"
+          />
         </div>
       </div>
-      
-      <!-- 对嵌套回复的回复表单 -->
-      <div v-if="replyTo === reply.id" class="reply-form">
-        <el-input
-          :model-value="replyContent"
-          @input="handleInput"
-          type="textarea"
-          :rows="2"
-          :placeholder="`回复 @${reply.nickname || reply.username}:`"
-          maxlength="1000"
-          show-word-limit
-        />
-        <div v-if="mentionedUsers.length > 0" class="mentioned-users">
-          <span style="color: #909399; font-size: 12px;">已@: </span>
-          <el-tag
-            v-for="user in mentionedUsers"
-            :key="user"
-            size="small"
-            type="info"
-            style="margin-right: 4px;"
-          >
-            @{{ user }}
-          </el-tag>
-        </div>
-        <div class="form-actions">
-          <el-button size="small" @click="$emit('cancel-reply')">取消</el-button>
-          <el-button size="small" type="primary" @click="$emit('submit-reply', reply)" :loading="loading">
-            发布回复
-          </el-button>
-        </div>
-      </div>
-      
-      <!-- 递归显示更深层的回复 -->
-      <CommentReplies
-        v-if="reply.replies && reply.replies.length > 0"
-        :replies="reply.replies"
-        :reply-to="replyTo"
-        :reply-content="replyContent"
-        :mentioned-users="mentionedUsers"
-        :post-author-id="postAuthorId"
-        :loading="loading"
-        @reply="$emit('reply', $event)"
-        @submit-reply="$emit('submit-reply', $event)"
-        @cancel-reply="$emit('cancel-reply')"
-        @delete="$emit('delete', $event)"
-        @like="$emit('like', $event)"
-        @report="$emit('report', $event)"
-        @update:reply-content="$emit('update:reply-content', $event)"
-      />
     </div>
   </div>
 </template>
 
 <script setup>
 import { useUserStore } from '@/stores/user'
-import { CircleCheckFilled, Warning } from '@element-plus/icons-vue'
+import { CircleCheckFilled, Warning, MoreFilled } from '@element-plus/icons-vue'
 import ThumbUp from './ThumbUp.vue'
 
 const props = defineProps({
@@ -200,77 +193,119 @@ const formatReplyContent = (reply) => {
 
 <style scoped>
 .nested-reply-list {
-  margin-top: 12px;
-  margin-left: 0;
-  padding-left: 0;
-  border-left: none;
-}
-
-/* 所有层级的回复使用相同的缩进，不进一步缩进 */
-.nested-reply-list .nested-reply-list {
-  margin-left: 0;
-  padding-left: 0;
-  border-left: none;
-  margin-top: 12px;
+  width: 100%;
 }
 
 .reply-item {
+  margin-bottom: 16px;
+}
+
+.reply-item:last-child {
+  margin-bottom: 0;
+}
+
+.reply-main-row {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-bottom: 12px;
+  gap: 12px;
 }
 
-.reply-item > .reply-content-wrapper {
+.reply-avatar-col {
+  flex-shrink: 0;
+  padding-top: 2px;
+}
+
+.reply-content-col {
+  flex-grow: 1;
+  min-width: 0;
+}
+
+.reply-info {
   display: flex;
-  gap: 10px;
-}
-
-.reply-content {
-  flex: 1;
-}
-
-.reply-header {
+  align-items: center;
+  gap: 8px;
   margin-bottom: 4px;
+  line-height: 1.2;
+}
+
+.reply-username {
   font-size: 13px;
-}
-
-.username {
-  font-weight: 500;
+  font-weight: 600;
   color: #333;
-  margin-right: 8px;
+  cursor: pointer;
 }
 
-.time {
-  color: #999;
+.reply-username:hover {
+  color: #409eff;
+}
+
+.author-tag {
+  font-size: 10px;
+  background-color: #f56c6c;
+  color: #fff;
+  padding: 0 4px;
+  border-radius: 2px;
+  line-height: 16px;
+  height: 16px;
+}
+
+.reply-time {
   font-size: 12px;
+  color: #999;
+  margin-left: auto;
 }
 
 .reply-text {
-  color: #666;
   font-size: 14px;
+  color: #333;
   line-height: 1.5;
+  margin-bottom: 6px;
+  word-break: break-all;
 }
 
 .reply-actions {
-  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
 }
 
-.reply-form {
-  margin-top: 12px;
-  margin-left: 0;
-  padding: 12px;
-  background: #f9f9f9;
-  border-radius: 4px;
+.action-btn {
+  font-size: 12px;
+  color: #909399;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  transition: color 0.2s;
 }
 
-.mentioned-users {
+.action-btn:hover {
+  color: #409eff;
+}
+
+.action-btn.active {
+  color: #409eff;
+}
+
+.inline-reply-form {
   margin-top: 8px;
+  padding: 12px;
+  background: #fff;
+  border: 1px solid #ebeef5;
+  border-radius: 6px;
+}
+
+.reply-textarea {
   margin-bottom: 8px;
 }
 
 .form-actions {
-  margin-top: 10px;
   text-align: right;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.danger-text {
+  color: #f56c6c;
 }
 </style>

@@ -64,6 +64,15 @@ public class FavoriteFolderController {
         return ApiResponse.success(folders);
     }
 
+    /**
+     * 根据ID获取收藏夹详情
+     */
+    @GetMapping("/{folderId}")
+    public ApiResponse<FavoriteFolderResponse> getFolderById(@PathVariable Long folderId) {
+        FavoriteFolderResponse folder = favoriteFolderService.getFolderById(folderId);
+        return ApiResponse.success(folder);
+    }
+
     private User getUserFromAuth(Authentication authentication) {
         String username = authentication.getName();
         return userMapper.selectOne(

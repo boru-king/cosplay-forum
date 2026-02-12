@@ -134,8 +134,27 @@ public class PostController {
             @RequestParam(defaultValue = "1") Integer page,
             @RequestParam(defaultValue = "20") Integer pageSize,
             Authentication authentication) {
-        User user = getUserFromAuth(authentication);
-        IPage<PostResponse> favorites = postService.getFavoritesByFolder(user.getId(), folderId, page, pageSize);
+        // 1. 先尝试获取当前用户信息（如果是已登录用户）
+        Long currentUserId = null;
+        if (authentication != null) {
+            try {
+                User user = getUserFromAuth(authentication);
+                currentUserId = user != null ? user.getId() : null;
+            } catch (Exception e) {
+                // 忽略
+            }
+        }
+        
+        // 2. 注意：这里的 getFavoritesByFolder 服务方法原先设计可能是获取"当前用户"在"指定文件夹"的收藏
+        // 但如果我们要支持查看"其他用户"的公开收藏夹，这个逻辑需要调整。
+        // 原有逻辑：postService.getFavoritesByFolder(user.getId(), folderId, ...) 可能会用 user.getId() 去过滤 favorite_item 表
+        // 如果 folderId 属于 User B，但我们传入了 User A 的 ID，查询结果就是空的（因为 User A 没有在这个 folderId 里收藏东西，这个 folderId 是 User B 的）
+        
+        // 修正逻辑：
+        // 我们应该只根据 folderId 查询收藏项，而不应该强制限定 userId 必须是当前登录用户。
+        // 当然，如果是私有收藏夹（如果有这个功能），则需要校验权限。目前假设收藏夹都是公开的。
+        
+        IPage<PostResponse> favorites = postService.getFavoritesByFolder(folderId, page, pageSize, currentUserId);
         return ApiResponse.success(favorites);
     }
 

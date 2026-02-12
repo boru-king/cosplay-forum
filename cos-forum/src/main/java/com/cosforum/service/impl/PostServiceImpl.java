@@ -873,13 +873,14 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
     }
 
     @Override
-    public IPage<PostResponse> getFavoritesByFolder(Long userId, Long folderId, Integer page, Integer pageSize) {
+    public IPage<PostResponse> getFavoritesByFolder(Long folderId, Integer page, Integer pageSize, Long currentUserId) {
         // 先按收藏时间对收藏项分页（限定收藏夹）
         Page<FavoriteItem> itemPage = new Page<>(page, pageSize);
         IPage<FavoriteItem> favoritePage = favoriteItemMapper.selectPage(
                 itemPage,
                 new LambdaQueryWrapper<FavoriteItem>()
-                        .eq(FavoriteItem::getUserId, userId)
+                        // 移除 userId 限制，改为只查 folderId
+                        // 之前的逻辑：.eq(FavoriteItem::getUserId, userId)
                         .eq(FavoriteItem::getFolderId, folderId)
                         .orderByDesc(FavoriteItem::getCreatedAt));
         
@@ -899,7 +900,7 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
         List<PostResponse> orderedResponses = pageItems.stream()
                 .map(fi -> postMap.get(fi.getPostId()))
                 .filter(Objects::nonNull)
-                .map(p -> buildPostResponse(p, userId))
+                .map(p -> buildPostResponse(p, currentUserId))
                 .collect(Collectors.toList());
         
         Page<PostResponse> responsePage = new Page<>(favoritePage.getCurrent(), favoritePage.getSize(), favoritePage.getTotal());

@@ -1,256 +1,175 @@
 <template>
   <div class="comment-section">
-    <h3>评论 ({{ total }})</h3>
+    <div class="section-header">
+      <h3>全部评论 <span class="comment-count">({{ total }})</span></h3>
+    </div>
     
     <!-- 评论表单 -->
-    <div class="comment-form" v-if="userStore.token">
-      <el-input
-        v-model="commentContent"
-        type="textarea"
-        :rows="3"
-        placeholder="写下你的评论... 可以使用@用户名来提醒其他用户"
-        maxlength="1000"
-        show-word-limit
-        @input="handleCommentInput"
-      />
-      <div v-if="mentionedUsers.length > 0" class="mentioned-users">
-        <span style="color: #909399; font-size: 12px;">已@: </span>
-        <el-tag
-          v-for="user in mentionedUsers"
-          :key="user"
-          size="small"
-          type="info"
-          style="margin-right: 4px;"
-        >
-          @{{ user }}
-        </el-tag>
+    <div class="comment-form-wrapper">
+      <div v-if="userStore.token" class="comment-input-area">
+        <div class="avatar-col">
+          <el-avatar :src="userStore.userInfo?.avatar" :size="40">
+            {{ userStore.userInfo?.nickname?.charAt(0) || userStore.userInfo?.username?.charAt(0) }}
+          </el-avatar>
+        </div>
+        <div class="input-col">
+          <el-input
+            v-model="commentContent"
+            type="textarea"
+            :rows="3"
+            placeholder="发一条友善的评论..."
+            maxlength="1000"
+            show-word-limit
+            @input="handleCommentInput"
+            class="custom-textarea"
+          />
+          <div class="input-footer">
+            <div class="mentioned-users" v-if="mentionedUsers.length > 0">
+              <span class="label">已@: </span>
+              <el-tag
+                v-for="user in mentionedUsers"
+                :key="user"
+                size="small"
+                type="info"
+                closable
+                @close="removeMention(user)"
+              >
+                {{ user }}
+              </el-tag>
+            </div>
+            <div class="actions">
+              <el-button type="primary" @click="handleSubmit" :loading="loading" round>
+                发布评论
+              </el-button>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="form-actions">
-        <el-button @click="handleCancel">取消</el-button>
-        <el-button type="primary" @click="handleSubmit" :loading="loading">
-          发布评论
-        </el-button>
+      <div v-else class="login-tip-card">
+        <div class="tip-content">
+          <p>登录后参与讨论</p>
+          <el-button type="primary" round @click="$router.push('/login')">立即登录</el-button>
+        </div>
       </div>
-    </div>
-    <div v-else class="login-tip">
-      <el-button type="primary" @click="$router.push('/login')">登录后评论</el-button>
     </div>
 
     <!-- 评论列表 -->
     <div class="comment-list" v-loading="loading">
-      <div v-if="comments.length === 0 && !loading" class="empty-comments">
-        暂无评论，快来抢沙发吧~
+      <div v-if="comments.length === 0 && !loading" class="empty-state">
+        <el-empty description="还没有人评论，快来抢沙发~" :image-size="120" />
       </div>
+      
       <div
         v-for="comment in comments"
         :key="comment.id"
         class="comment-item"
       >
-        <div class="comment-main">
-          <el-avatar :src="comment.avatar" :size="40">
-            {{ comment.nickname?.charAt(0) || comment.username?.charAt(0) }}
-          </el-avatar>
-          <div class="comment-content">
-            <div class="comment-header">
-              <span class="username">{{ comment.nickname || comment.username }}</span>
-              <span class="floor" v-if="comment.floor">#{{ comment.floor }}</span>
-              <span class="time">{{ formatTime(comment.createdAt) }}</span>
-            </div>
-            <div class="comment-text" v-html="formatCommentContent(comment.content)"></div>
-            <div class="comment-actions">
-              <el-button
-                text
-                size="small"
-                @click="handleLike(comment)"
-                v-if="userStore.token"
-                :type="comment.isLiked ? 'primary' : 'default'"
-              >
-                <el-icon><ThumbUp /></el-icon>
-                {{ comment.likeCount || 0 }}
-              </el-button>
-              <el-button
-                text
-                size="small"
-                @click="handleReply(comment)"
-                v-if="userStore.token"
-              >
-                回复
-              </el-button>
-              <el-button
-                text
-                size="small"
-                type="danger"
-                @click="handleDelete(comment)"
-                v-if="userStore.userInfo?.id === comment.userId || userStore.userInfo?.id === postAuthorId"
-              >
-                删除
-              </el-button>
-              <el-button
-                text
-                size="small"
-                type="warning"
-                @click="handleReport(comment)"
-                v-if="userStore.token && userStore.userInfo?.id !== comment.userId"
-              >
-                <el-icon><Warning /></el-icon>
-                举报
-              </el-button>
-            </div>
+        <div class="comment-main-row">
+          <div class="avatar-col">
+            <el-avatar :src="comment.avatar" :size="48" class="user-avatar">
+              {{ comment.nickname?.charAt(0) || comment.username?.charAt(0) }}
+            </el-avatar>
           </div>
-        </div>
-
-        <!-- 回复列表 -->
-        <div v-if="comment.replies && comment.replies.length > 0" class="reply-list">
-          <div
-            v-for="reply in comment.replies"
-            :key="reply.id"
-            class="reply-item"
-          >
-            <div class="reply-content-wrapper">
-              <el-avatar :src="reply.avatar" :size="32">
-                {{ reply.nickname?.charAt(0) || reply.username?.charAt(0) }}
-              </el-avatar>
-              <div class="reply-content">
-                <div class="reply-header">
-                  <span class="username">{{ reply.nickname || reply.username }}</span>
-                  <span class="time">{{ formatTime(reply.createdAt) }}</span>
-                </div>
-                <div class="reply-text" v-html="formatCommentContent(reply.content)"></div>
-                <div class="reply-actions">
-                  <el-button
-                    text
-                    size="small"
-                    @click="handleLike(reply)"
-                    v-if="userStore.token"
-                    :type="reply.isLiked ? 'primary' : 'default'"
-                  >
-                    <el-icon><ThumbUp /></el-icon>
-                    {{ reply.likeCount || 0 }}
-                  </el-button>
-                  <el-button
-                    text
-                    size="small"
-                    @click="handleReply(reply)"
-                    v-if="userStore.token"
-                  >
-                    回复
-                  </el-button>
-                  <el-button
-                    text
-                    size="small"
-                    type="danger"
-                    @click="handleDelete(reply)"
-                    v-if="userStore.userInfo?.id === reply.userId || userStore.userInfo?.id === postAuthorId"
-                  >
-                    删除
-                  </el-button>
-                  <el-button
-                    text
-                    size="small"
-                    type="warning"
-                    @click="handleReport(reply)"
-                    v-if="userStore.token && userStore.userInfo?.id !== reply.userId"
-                  >
-                    <el-icon><Warning /></el-icon>
-                    举报
-                  </el-button>
-                </div>
-              </div>
+          
+          <div class="content-col">
+            <div class="user-info-row">
+              <span class="username">{{ comment.nickname || comment.username }}</span>
+              <el-tag v-if="comment.userId === postAuthorId" size="small" type="danger" effect="plain" class="author-badge">楼主</el-tag>
+              <span class="meta-info">
+                <span class="floor" v-if="comment.floor">#{{ comment.floor }}</span>
+                <span class="time">{{ formatTime(comment.createdAt) }}</span>
+              </span>
             </div>
             
-            <!-- 对回复的回复表单 -->
-            <div v-if="replyTo === reply.id" class="reply-form">
+            <div class="comment-text" v-html="formatCommentContent(comment.content)"></div>
+            
+            <div class="action-bar">
+              <div class="action-left">
+                <span 
+                  class="action-btn like-btn" 
+                  :class="{ active: comment.isLiked }"
+                  @click="handleLike(comment)"
+                >
+                  <el-icon><ThumbUp /></el-icon>
+                  {{ comment.likeCount || '点赞' }}
+                </span>
+                <span class="action-btn reply-btn" @click="handleReply(comment)">
+                  <el-icon><ChatDotRound /></el-icon>
+                  回复
+                </span>
+              </div>
+              <div class="action-right">
+                <el-dropdown trigger="click" v-if="userStore.token">
+                  <span class="more-btn"><el-icon><MoreFilled /></el-icon></span>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item 
+                        v-if="userStore.userInfo?.id === comment.userId || userStore.userInfo?.id === postAuthorId"
+                        @click="handleDelete(comment)"
+                        class="danger-text"
+                      >
+                        删除
+                      </el-dropdown-item>
+                      <el-dropdown-item 
+                        v-if="userStore.userInfo?.id !== comment.userId"
+                        @click="handleReport(comment)"
+                      >
+                        举报
+                      </el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
+              </div>
+            </div>
+
+            <!-- 对顶级评论的回复输入框 -->
+            <div v-if="replyTo === comment.id" class="inline-reply-form">
               <el-input
                 v-model="replyContent"
                 type="textarea"
                 :rows="2"
-                :placeholder="`回复 @${reply.nickname || reply.username}:`"
-                maxlength="1000"
-                show-word-limit
-                @input="handleReplyInput"
+                :placeholder="`回复 @${comment.nickname || comment.username}:`"
+                class="reply-textarea"
               />
-              <div v-if="mentionedUsers.length > 0" class="mentioned-users">
-                <span style="color: #909399; font-size: 12px;">已@: </span>
-                <el-tag
-                  v-for="user in mentionedUsers"
-                  :key="user"
-                  size="small"
-                  type="info"
-                  style="margin-right: 4px;"
-                >
-                  @{{ user }}
-                </el-tag>
-              </div>
               <div class="form-actions">
                 <el-button size="small" @click="handleCancelReply">取消</el-button>
-                <el-button size="small" type="primary" @click="handleSubmitReply(reply)" :loading="loading">
-                  发布回复
-                </el-button>
+                <el-button size="small" type="primary" @click="handleSubmitReply(comment)" :loading="loading">发布</el-button>
               </div>
             </div>
-            
-            <!-- 递归显示对回复的回复 -->
-            <CommentReplies
-              v-if="reply.replies && reply.replies.length > 0"
-              :replies="reply.replies"
-              :reply-to="replyTo"
-              :reply-content="replyContent"
-              :mentioned-users="mentionedUsers"
-              :post-author-id="postAuthorId"
-              :loading="loading"
-              @reply="handleReply"
-              @submit-reply="handleSubmitReply"
-              @cancel-reply="handleCancelReply"
-              @delete="handleDelete"
-              @like="handleLike"
-              @report="handleReport"
-              @update:reply-content="replyContent = $event; handleReplyInput()"
-            />
-          </div>
-        </div>
 
-        <!-- 对顶级评论的回复表单 -->
-        <div v-if="replyTo === comment.id" class="reply-form">
-          <el-input
-            v-model="replyContent"
-            type="textarea"
-            :rows="2"
-            :placeholder="`回复 @${comment.nickname || comment.username}:`"
-            maxlength="1000"
-            show-word-limit
-            @input="handleReplyInput"
-          />
-          <div v-if="mentionedUsers.length > 0" class="mentioned-users">
-            <span style="color: #909399; font-size: 12px;">已@: </span>
-            <el-tag
-              v-for="user in mentionedUsers"
-              :key="user"
-              size="small"
-              type="info"
-              style="margin-right: 4px;"
-            >
-              @{{ user }}
-            </el-tag>
-          </div>
-          <div class="form-actions">
-            <el-button size="small" @click="handleCancelReply">取消</el-button>
-            <el-button size="small" type="primary" @click="handleSubmitReply(comment)" :loading="loading">
-              发布回复
-            </el-button>
+            <!-- 楼中楼回复列表 -->
+            <div v-if="comment.replies && comment.replies.length > 0" class="sub-comments-container">
+              <CommentReplies
+                :replies="comment.replies"
+                :reply-to="replyTo"
+                :reply-content="replyContent"
+                :mentioned-users="mentionedUsers"
+                :post-author-id="postAuthorId"
+                :loading="loading"
+                @reply="handleReply"
+                @submit-reply="handleSubmitReply"
+                @cancel-reply="handleCancelReply"
+                @delete="handleDelete"
+                @like="handleLike"
+                @report="handleReport"
+                @update:reply-content="replyContent = $event; handleReplyInput()"
+              />
+            </div>
           </div>
         </div>
       </div>
 
       <!-- 分页 -->
-      <el-pagination
-        v-if="total > pageSize"
-        v-model:current-page="currentPage"
-        :page-size="pageSize"
-        :total="total"
-        layout="prev, pager, next"
-        @current-change="handlePageChange"
-        class="pagination"
-      />
+      <div class="pagination-wrapper" v-if="total > pageSize">
+        <el-pagination
+          v-model:current-page="currentPage"
+          :page-size="pageSize"
+          :total="total"
+          layout="prev, pager, next"
+          background
+          @current-change="handlePageChange"
+        />
+      </div>
     </div>
 
     <!-- 举报对话框 -->
@@ -287,7 +206,7 @@ import { useUserStore } from '@/stores/user'
 import { commentApi } from '@/api/comment'
 import { createReport } from '@/api/report'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { CircleCheckFilled, Warning } from '@element-plus/icons-vue'
+import { CircleCheckFilled, Warning, ChatDotRound, MoreFilled } from '@element-plus/icons-vue'
 import ThumbUp from './ThumbUp.vue'
 import CommentReplies from './CommentReplies.vue'
 
@@ -387,6 +306,16 @@ const handleReplyInput = () => {
   mentionedUsers.value = extractMentions(replyContent.value)
 }
 
+const removeMention = (user) => {
+  // 从评论内容中移除 @user
+  // 注意：这可能比较复杂，因为可能有多个相同的 @user
+  // 这里简单实现：移除第一个匹配项
+  if (commentContent.value) {
+    commentContent.value = commentContent.value.replace(new RegExp(`@${user}`), '')
+    handleCommentInput()
+  }
+}
+
 const loadComments = async () => {
   loading.value = true
   try {
@@ -417,6 +346,7 @@ const handleSubmit = async () => {
     })
     ElMessage.success('评论发布成功')
     commentContent.value = ''
+    mentionedUsers.value = []
     loadComments()
     // 触发父组件更新评论数
     emit('comment-added')
@@ -535,28 +465,6 @@ const formatCommentContent = (content) => {
   return content.replace(/@([\w\u4e00-\u9fa5]+)/g, '<span style="color: #409EFF; font-weight: 500;">@$1</span>')
 }
 
-// 格式化回复内容，第二层及后续层级添加"回复 @用户名"前缀
-// 第一层回复（parentId存在但parentId === rootId）不添加前缀
-const formatReplyContent = (reply) => {
-  if (!reply) return ''
-  let content = reply.content || ''
-  
-  // 判断是否为第一层回复：parentId存在且parentId === rootId
-  const isFirstLevelReply = reply.parentId && reply.rootId && reply.parentId === reply.rootId
-  
-  // 只有第二层及后续层级的回复才添加"回复 @用户名"前缀
-  if (!isFirstLevelReply && reply.parentId && reply.parentNickname) {
-    const parentName = reply.parentNickname || reply.parentUsername || '用户'
-    content = `<span style="color: #909399;">回复 <span style="color: #409EFF; font-weight: 500;">@${parentName}</span>: </span>${content}`
-  } else if (!isFirstLevelReply && reply.parentId && reply.parentUsername) {
-    const parentName = reply.parentUsername
-    content = `<span style="color: #909399;">回复 <span style="color: #409EFF; font-weight: 500;">@${parentName}</span>: </span>${content}`
-  }
-  
-  // 高亮@用户
-  return formatCommentContent(content)
-}
-
 const emit = defineEmits(['comment-added', 'comment-deleted'])
 
 // 监听postId变化，重新加载评论
@@ -570,145 +478,230 @@ watch(() => props.postId, () => {
 
 <style scoped>
 .comment-section {
-  margin-top: 30px;
+  background: #fff;
+  border-radius: 12px;
+  padding: 24px;
 }
 
-.comment-section h3 {
-  margin-bottom: 20px;
-  font-size: 18px;
-  color: #333;
+.section-header {
+  margin-bottom: 24px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #f0f2f5;
 }
 
-.comment-form {
-  margin-bottom: 30px;
-  padding: 20px;
-  background: #f9f9f9;
+.section-header h3 {
+  font-size: 20px;
+  font-weight: 600;
+  color: #1a1a1a;
+  margin: 0;
+  display: flex;
+  align-items: center;
+}
+
+.comment-count {
+  font-size: 14px;
+  color: #909399;
+  font-weight: normal;
+  margin-left: 8px;
+}
+
+.comment-form-wrapper {
+  margin-bottom: 32px;
+}
+
+.comment-input-area {
+  display: flex;
+  gap: 16px;
+}
+
+.avatar-col {
+  flex-shrink: 0;
+}
+
+.input-col {
+  flex-grow: 1;
+}
+
+.custom-textarea :deep(.el-textarea__inner) {
+  background-color: #f6f7f9;
+  border: none;
   border-radius: 8px;
+  padding: 12px;
+  transition: all 0.3s;
 }
 
-.form-actions {
-  margin-top: 10px;
-  text-align: right;
+.custom-textarea :deep(.el-textarea__inner):focus {
+  background-color: #fff;
+  box-shadow: 0 0 0 1px #409eff;
 }
 
-.login-tip {
-  margin-bottom: 30px;
-  text-align: center;
-  padding: 20px;
-  background: #f9f9f9;
+.input-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 12px;
+}
+
+.mentioned-users .label {
+  font-size: 12px;
+  color: #909399;
+  margin-right: 4px;
+}
+
+.login-tip-card {
+  background: #f6f7f9;
   border-radius: 8px;
+  padding: 32px;
+  text-align: center;
 }
 
-.empty-comments {
-  text-align: center;
-  padding: 40px;
-  color: #999;
+.tip-content p {
+  color: #606266;
+  margin-bottom: 16px;
 }
 
 .comment-item {
-  margin-bottom: 20px;
-  padding-bottom: 20px;
-  border-bottom: 1px solid #eee;
+  padding: 24px 0;
+  border-bottom: 1px solid #f0f2f5;
 }
 
 .comment-item:last-child {
   border-bottom: none;
 }
 
-.comment-main {
+.comment-main-row {
   display: flex;
-  gap: 12px;
+  gap: 16px;
 }
 
-.comment-content {
-  flex: 1;
+.user-avatar {
+  border: 1px solid #ebeef5;
 }
 
-.comment-header {
+.content-col {
+  flex-grow: 1;
+  min-width: 0; /* 防止文本溢出 */
+}
+
+.user-info-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin-bottom: 8px;
-  font-size: 14px;
 }
 
 .username {
-  font-weight: 500;
-  color: #333;
-  margin-right: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #1a1a1a;
+  cursor: pointer;
+}
+
+.username:hover {
+  color: #409eff;
+}
+
+.author-badge {
+  font-size: 12px;
+  height: 20px;
+  line-height: 18px;
+  padding: 0 6px;
+}
+
+.meta-info {
+  margin-left: auto;
+  font-size: 12px;
+  color: #999;
 }
 
 .floor {
-  color: #999;
   margin-right: 8px;
 }
 
-.time {
-  color: #999;
-  font-size: 12px;
-}
-
 .comment-text {
-  margin-bottom: 8px;
+  font-size: 15px;
   line-height: 1.6;
-  color: #666;
+  color: #333;
+  margin-bottom: 12px;
+  word-break: break-all;
 }
 
-.comment-actions {
+.action-bar {
   display: flex;
-  gap: 10px;
-}
-
-.reply-list {
-  margin-top: 16px;
-  margin-left: 52px;
-  padding-left: 16px;
-  border-left: 2px solid #eee;
-}
-
-.reply-item {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  justify-content: space-between;
+  align-items: center;
   margin-bottom: 12px;
 }
 
-.reply-item > .reply-content-wrapper {
+.action-left {
   display: flex;
-  gap: 10px;
+  gap: 20px;
 }
 
-.reply-content {
-  flex: 1;
-}
-
-.reply-header {
-  margin-bottom: 4px;
-  font-size: 13px;
-}
-
-.reply-text {
-  color: #666;
+.action-btn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   font-size: 14px;
-  line-height: 1.5;
+  color: #909399;
+  cursor: pointer;
+  transition: color 0.2s;
 }
 
-.reply-actions {
-  margin-top: 4px;
+.action-btn:hover {
+  color: #409eff;
 }
 
-.reply-form {
+.action-btn.active {
+  color: #409eff;
+}
+
+.like-btn .el-icon {
+  font-size: 16px;
+}
+
+.more-btn {
+  color: #909399;
+  cursor: pointer;
+  padding: 4px;
+}
+
+.more-btn:hover {
+  color: #333;
+}
+
+.sub-comments-container {
+  background: #f7f8fa;
+  border-radius: 8px;
+  padding: 16px;
   margin-top: 12px;
-  margin-left: 52px;
-  padding: 12px;
-  background: #f9f9f9;
-  border-radius: 4px;
 }
 
-.mentioned-users {
-  margin-top: 8px;
+.inline-reply-form {
+  margin: 12px 0;
+  padding: 16px;
+  background: #f9f9f9;
+  border-radius: 8px;
+}
+
+.reply-textarea {
   margin-bottom: 8px;
 }
 
-.pagination {
-  margin-top: 20px;
+.form-actions {
+  text-align: right;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.pagination-wrapper {
+  margin-top: 40px;
+  display: flex;
   justify-content: center;
+}
+
+.danger-text {
+  color: #f56c6c;
 }
 </style>

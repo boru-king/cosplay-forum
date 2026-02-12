@@ -1,46 +1,61 @@
 <template>
   <div class="account-appeal-page">
     <div class="appeal-container">
+      <div class="page-header">
+        <h1 class="site-title" @click="$router.push('/')">Cosplay Forum</h1>
+        <p class="site-slogan">账号申诉中心</p>
+      </div>
+
       <el-card class="appeal-card">
         <template #header>
-          <h2>账号申诉</h2>
-          <p style="margin: 10px 0 0 0; color: #909399; font-size: 14px;">
-            如果您的账号被封禁，请填写以下信息提交申诉
-          </p>
+          <div class="card-header">
+            <h2>账号申诉</h2>
+            <p class="subtitle">如果您的账号被封禁，请填写以下信息提交申诉</p>
+          </div>
         </template>
-        <el-form :model="form" :rules="rules" ref="formRef" label-width="120px">
-          <el-form-item label="用户名或邮箱" prop="account">
+        <el-form :model="form" :rules="rules" ref="formRef" label-width="0" size="large">
+          <el-form-item prop="account">
             <el-input
               v-model="form.account"
               placeholder="请输入您的用户名或注册邮箱"
-              style="width: 100%"
-            />
-            <div style="margin-top: 8px; color: #909399; font-size: 12px;">
-              用于验证您的身份
-            </div>
+              prefix-icon="User"
+            >
+              <template #append>
+                <el-tooltip content="用于验证您的身份" placement="top">
+                  <el-icon><InfoFilled /></el-icon>
+                </el-tooltip>
+              </template>
+            </el-input>
           </el-form-item>
-          <el-form-item label="申诉内容" prop="content">
+          
+          <el-form-item prop="content">
             <el-input
               v-model="form.content"
               type="textarea"
               :rows="6"
-              placeholder="请详细描述申诉情况，包括相关事实和理由"
+              placeholder="请详细描述申诉情况，包括相关事实和理由..."
               maxlength="2000"
               show-word-limit
             />
           </el-form-item>
+          
           <el-form-item>
-            <el-button type="primary" @click="handleSubmit" :loading="loading" style="width: 100%">
+            <el-button type="primary" @click="handleSubmit" :loading="loading" class="submit-btn" round>
               提交申诉
             </el-button>
           </el-form-item>
-          <el-form-item>
-            <div style="text-align: center; width: 100%;">
-              <el-link type="primary" @click="$router.push('/login')">返回登录</el-link>
-            </div>
-          </el-form-item>
+          
+          <div class="form-footer">
+            <el-link type="primary" @click="$router.push('/login')">
+              <el-icon><ArrowLeft /></el-icon> 返回登录
+            </el-link>
+          </div>
         </el-form>
       </el-card>
+      
+      <div class="page-footer">
+        <p>&copy; 2026 Cosplay Forum. All rights reserved.</p>
+      </div>
     </div>
   </div>
 </template>
@@ -49,6 +64,7 @@
 import { ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { User, InfoFilled, ArrowLeft } from '@element-plus/icons-vue'
 import { appealApi } from '@/api/appeal'
 
 const router = useRouter()
@@ -75,6 +91,10 @@ const handleSubmit = async () => {
     form.account = ''
     form.content = ''
     formRef.value.resetFields()
+    // Optional: Redirect to login or show success state
+    setTimeout(() => {
+      router.push('/login')
+    }, 2000)
   } catch (error) {
     console.error('提交申诉失败:', error)
     ElMessage.error(error.response?.data?.message || '提交申诉失败，请重试')
@@ -90,23 +110,78 @@ const handleSubmit = async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background-image: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+  padding: 20px;
 }
 
 .appeal-container {
   width: 100%;
-  max-width: 600px;
-  padding: 20px;
+  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.page-header {
+  text-align: center;
+  margin-bottom: 30px;
+}
+
+.site-title {
+  font-size: 36px;
+  font-weight: 800;
+  color: var(--el-color-primary);
+  margin: 0;
+  cursor: pointer;
+  letter-spacing: -1px;
+}
+
+.site-slogan {
+  margin: 10px 0 0;
+  color: #606266;
+  font-size: 16px;
 }
 
 .appeal-card {
-  background: #fff;
-  border-radius: 8px;
+  width: 100%;
+  border-radius: 16px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.05);
+  border: none;
+  overflow: visible;
 }
 
-.appeal-card h2 {
+.card-header {
   text-align: center;
+  padding: 10px 0;
+}
+
+.card-header h2 {
   margin: 0;
-  color: #333;
+  font-size: 24px;
+  color: #303133;
+}
+
+.subtitle {
+  margin: 8px 0 0;
+  color: #909399;
+  font-size: 14px;
+}
+
+.submit-btn {
+  width: 100%;
+  font-weight: 600;
+  font-size: 16px;
+  height: 44px;
+}
+
+.form-footer {
+  margin-top: 10px;
+  text-align: center;
+}
+
+.page-footer {
+  margin-top: 40px;
+  color: #909399;
+  font-size: 12px;
 }
 </style>

@@ -143,9 +143,17 @@
               </div>
               <div class="feed-actions" @click.stop>
                 <span class="stat"><el-icon><View /></el-icon> {{ post.viewCount }}</span>
-                <span class="stat"><el-icon><ThumbUp /></el-icon> {{ post.likeCount }}</span>
-                <span class="stat"><el-icon><ChatDotRound /></el-icon> {{ post.commentCount }}</span>
-                <span class="stat"><el-icon><Star /></el-icon> {{ post.favCount }}</span>
+                <span class="stat" :class="{ 'is-liked': post.isLiked }" @click="handleLike(post)">
+                  <el-icon><ThumbUp /></el-icon> {{ post.likeCount }}
+                </span>
+                <span class="stat" @click="handleComment(post)">
+                  <el-icon><ChatDotRound /></el-icon> {{ post.commentCount }}
+                </span>
+                <span class="stat" :class="{ 'is-favorited': post.isFavorited }" @click="handleFavorite(post)">
+                  <el-icon v-if="post.isFavorited"><StarFilled /></el-icon>
+                  <el-icon v-else><Star /></el-icon> 
+                  {{ post.favCount }}
+                </span>
               </div>
             </template>
           </el-card>
@@ -173,6 +181,31 @@
         </div>
       </template>
     </el-skeleton>
+
+    <!-- 收藏夹选择对话框 -->
+    <el-dialog
+      v-model="selectFolderDialogVisible"
+      title="选择收藏夹"
+      width="400px"
+      append-to-body
+    >
+      <div class="folder-list">
+        <div 
+          v-for="folder in userFolders" 
+          :key="folder.id" 
+          class="folder-item"
+          @click="confirmFavorite(folder.id)"
+        >
+          <div class="folder-icon">
+            <el-icon><FolderAdd /></el-icon>
+          </div>
+          <div class="folder-info">
+            <div class="folder-name">{{ folder.name }}</div>
+            <div class="folder-count">{{ folder.itemCount }} 个内容</div>
+          </div>
+        </div>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -181,12 +214,18 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { postApi } from '@/api/post'
+import { favoriteApi } from '@/api/favorite'
 import { ElMessage } from 'element-plus'
-import { View, ArrowRight, Picture, Top, Star, MoreFilled, ChatDotRound } from '@element-plus/icons-vue'
+import { View, ArrowRight, Picture, Top, Star, StarFilled, MoreFilled, ChatDotRound, FolderAdd } from '@element-plus/icons-vue'
 import ThumbUp from '@/components/ThumbUp.vue'
 
 const router = useRouter()
 const userStore = useUserStore()
+
+// 收藏夹选择对话框状态
+const selectFolderDialogVisible = ref(false)
+const userFolders = ref([])
+const currentPostToFavorite = ref(null)
 
 // 检查是否为管理员
 const isAdmin = computed(() => {
@@ -204,6 +243,91 @@ const isAdmin = computed(() => {
 const goToUserProfile = (authorId) => {
   if (authorId) {
     router.push(`/user/${authorId}`)
+  }
+}
+
+// 处理点赞
+const handleLike = async (post) => {
+  if (!userStore.token) {
+    ElMessage.warning('请先登录')
+    return
+  }
+  
+  try {
+    await postApi.toggleLike(post.id)
+    post.isLiked = !post.isLiked
+    post.likeCount += post.isLiked ? 1 : -1
+    ElMessage.success(post.isLiked ? '点赞成功' : '已取消点赞')
+  } catch (error) {
+    console.error('操作失败:', error)
+    ElMessage.error(error.message || '操作失败，请重试')
+  }
+}
+
+// 处理评论跳转
+const handleComment = (post) => {
+  router.push(`/posts/${post.id}`)
+}
+
+// 处理收藏
+const handleFavorite = async (post) => {
+  if (!userStore.token) {
+    ElMessage.warning('请先登录')
+    return
+  }
+  
+  if (post.isFavorited) {
+    // 取消收藏
+    try {
+      await postApi.removeFavorite(post.id)
+      post.isFavorited = false
+      post.favCount = Math.max(0, post.favCount - 1)
+      ElMessage.success('已取消收藏')
+    } catch (error) {
+      console.error('取消收藏失败:', error)
+      ElMessage.error(error.message || '取消收藏失败')
+    }
+  } else {
+    // 收藏 - 先获取收藏夹列表
+    try {
+      const folders = await favoriteApi.getFolders()
+      if (folders && folders.length > 0) {
+        if (folders.length === 1) {
+          // 只有一个收藏夹，直接收藏
+          await confirmFavorite(folders[0].id, post)
+        } else {
+          // 多个收藏夹，选择
+          userFolders.value = folders
+          currentPostToFavorite.value = post
+          selectFolderDialogVisible.value = true
+        }
+      } else {
+        // 没有收藏夹（理论上会有默认收藏夹），创建一个默认的并收藏
+        // 或者直接报错
+        ElMessage.error('获取收藏夹失败')
+      }
+    } catch (error) {
+      console.error('获取收藏夹失败:', error)
+      ElMessage.error('操作失败')
+    }
+  }
+}
+
+// 确认收藏
+const confirmFavorite = async (folderId, post = null) => {
+  const targetPost = post || currentPostToFavorite.value
+  if (!targetPost) return
+  
+  try {
+    await postApi.addFavorite(targetPost.id, folderId)
+    targetPost.isFavorited = true
+    targetPost.favCount += 1
+    ElMessage.success('收藏成功')
+    selectFolderDialogVisible.value = false
+    currentPostToFavorite.value = null
+  } catch (error) {
+    console.error('收藏失败:', error)
+    ElMessage.error(error.message || '收藏失败')
   }
 }
 
@@ -331,7 +455,7 @@ const loadPosts = async () => {
     let response
     
     // 收藏夹模式：folderId 未就绪时不要加载“全部作品”
-    if (props.folderMode && !props.folderId) {
+    if (props.folderMode && !props.folderId && props.folderId !== 0) {
       posts.value = []
       total.value = 0
       return
@@ -463,30 +587,42 @@ const formatTime = (time) => {
   min-height: 400px;
 }
 
+/* Grid Layout */
 .post-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 20px;
 }
 
 .post-card {
   cursor: pointer;
-  transition: transform 0.3s;
+  transition: all 0.3s ease;
+  border: none;
+  background: var(--bg-surface);
+  border-radius: var(--radius-md);
+  overflow: hidden;
 }
 
 .post-card:hover {
   transform: translateY(-4px);
+  box-shadow: var(--shadow-card-hover);
 }
 
 .post-image {
   width: 100%;
-  height: 200px;
+  aspect-ratio: 16/9;
   overflow: hidden;
+  position: relative;
 }
 
 .post-image :deep(.el-image) {
   width: 100%;
   height: 100%;
+  transition: transform 0.5s ease;
+}
+
+.post-card:hover .post-image :deep(.el-image) {
+  transform: scale(1.05);
 }
 
 .image-slot {
@@ -496,49 +632,42 @@ const formatTime = (time) => {
   align-items: center;
   width: 100%;
   height: 100%;
-  background: linear-gradient(135deg, #f5f7fa 0%, #e8ecf0 100%);
-  color: #c0c4cc;
+  background: var(--bg-body);
+  color: var(--text-placeholder);
   gap: 8px;
 }
 
 .placeholder-icon {
-  font-size: 48px;
-  opacity: 0.6;
+  font-size: 32px;
 }
 
 .placeholder-text {
-  font-size: 14px;
-  opacity: 0.8;
+  font-size: 12px;
 }
 
 .post-info {
-  padding: 12px;
+  padding: 16px;
 }
 
 .post-title-row {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
   margin-bottom: 8px;
   gap: 8px;
 }
 
 .post-title {
   font-size: 16px;
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  flex: 1;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-primary);
   margin: 0;
-}
-
-.moderator-actions {
-  flex-shrink: 0;
-}
-
-.post-tags {
-  margin-bottom: 8px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  flex: 1;
 }
 
 .post-meta {
@@ -546,17 +675,12 @@ const formatTime = (time) => {
   align-items: center;
   gap: 8px;
   font-size: 12px;
-  color: #909399;
+  color: var(--text-secondary);
+  margin-top: 12px;
 }
 
 .author-avatar {
-  cursor: pointer;
-  transition: all 0.3s ease;
-}
-
-.author-avatar:hover {
-  transform: scale(1.15);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  border: 1px solid var(--border-color-light);
 }
 
 .author-name {
@@ -564,13 +688,6 @@ const formatTime = (time) => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  cursor: pointer;
-  transition: color 0.3s ease;
-}
-
-.author-name:hover {
-  color: #409EFF;
-  text-decoration: underline;
 }
 
 .post-stats {
@@ -578,87 +695,195 @@ const formatTime = (time) => {
   gap: 12px;
 }
 
-.post-stats .el-icon {
-  margin-right: 4px;
-}
-
-.view-more {
-  margin-top: 20px;
-  text-align: center;
-  padding: 20px 0;
-}
-
-.pagination {
-  margin-top: 20px;
-  display: flex;
-  justify-content: center;
-}
-
-.post-item-skeleton {
-  display: flex;
-  margin-bottom: 20px;
-}
-
-.empty {
-  padding: 40px;
-  text-align: center;
-}
-
-/* Feed layout */
+/* Feed Layout */
 .post-feed {
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
+
 .post-feed-card {
-  cursor: default;
+  cursor: pointer;
+  border: none;
+  border-radius: var(--radius-md);
+  transition: box-shadow 0.2s;
+  background: var(--bg-surface);
 }
+
+.post-feed-card:hover {
+  box-shadow: var(--shadow-md);
+}
+
 .feed-header {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 12px 0;
+  gap: 12px;
+  padding: 16px 20px 0;
 }
+
+.feed-author {
+  display: flex;
+  flex-direction: column;
+}
+
 .feed-author .name {
   font-weight: 600;
+  font-size: 14px;
+  color: var(--text-primary);
+  cursor: pointer;
 }
+
+.feed-author .name:hover {
+  color: var(--primary-color);
+}
+
 .feed-author .time {
-  color: #909399;
+  color: var(--text-secondary);
   font-size: 12px;
+  margin-top: 2px;
 }
+
 .feed-content {
-  padding: 8px 12px;
+  padding: 12px 20px;
 }
+
 .feed-title {
-  font-size: 16px;
-  font-weight: 600;
-  margin-bottom: 6px;
-}
-.feed-text {
-  line-height: 1.6;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-primary);
   margin-bottom: 8px;
+  line-height: 1.4;
 }
+
+.feed-text {
+  font-size: 14px;
+  color: var(--text-regular);
+  line-height: 1.6;
+  margin-bottom: 12px;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
 .feed-images .image-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
+  margin-top: 12px;
 }
+
 .grid-image {
   width: 100%;
-  height: 120px;
-  border-radius: 6px;
+  aspect-ratio: 1; /* Square images for grid */
+  border-radius: var(--radius-sm);
   overflow: hidden;
+  background-color: var(--bg-body);
+  transition: opacity 0.2s;
 }
+
+.grid-image:hover {
+  opacity: 0.9;
+}
+
 .feed-actions {
   display: flex;
-  gap: 16px;
-  color: #909399;
-  font-size: 13px;
-  padding: 0 12px 8px;
+  gap: 24px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--bg-body);
 }
+
 .feed-actions .stat {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  transition: color 0.2s;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+}
+
+.feed-actions .stat:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.feed-actions .stat .el-icon {
+  font-size: 16px;
+}
+
+.feed-actions .stat.is-liked {
+  color: var(--el-color-primary);
+}
+
+.feed-actions .stat.is-favorited {
+  color: var(--el-color-warning);
+}
+
+.folder-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.folder-item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color 0.2s;
+  border: 1px solid var(--border-color-light);
+}
+
+.folder-item:hover {
+  background-color: var(--bg-hover);
+}
+
+.folder-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  background-color: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+}
+
+.folder-info {
+  flex: 1;
+}
+
+.folder-name {
+  font-weight: 500;
+  margin-bottom: 4px;
+}
+
+.folder-count {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* Common */
+.view-more {
+  margin-top: 24px;
+  text-align: center;
+  padding: 24px 0;
+}
+
+.pagination {
+  margin-top: 32px;
+  display: flex;
+  justify-content: center;
+}
+
+.empty {
+  padding: 60px 0;
+  text-align: center;
 }
 </style>

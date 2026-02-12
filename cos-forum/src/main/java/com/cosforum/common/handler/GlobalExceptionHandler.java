@@ -13,6 +13,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -52,6 +53,12 @@ public class GlobalExceptionHandler {
     public ApiResponse<Void> handleAccessDenied(AccessDeniedException ex) {
         logger.warn("访问被拒绝: {}", ex.getMessage());
         return ApiResponse.fail(ErrorCode.FORBIDDEN.getCode(), "没有权限访问该资源");
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ApiResponse<Void> handleNoResourceFound(NoResourceFoundException ex) {
+        // 静态资源未找到，无需打印堆栈，直接返回404
+        return ApiResponse.fail(ErrorCode.NOT_FOUND.getCode(), "资源不存在: " + ex.getResourcePath());
     }
 
     @ExceptionHandler(Exception.class)

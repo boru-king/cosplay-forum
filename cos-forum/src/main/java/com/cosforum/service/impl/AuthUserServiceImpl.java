@@ -142,7 +142,10 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
             throw new BusinessException(ErrorCode.ACCOUNT_NOT_FOUND);
         }
         
-        String homepageConfig = extractHomepageConfig(user.getIntro());
+        String homepageConfig = user.getHomepageConfig();
+        if (!StringUtils.hasText(homepageConfig)) {
+            homepageConfig = extractHomepageConfig(user.getIntro());
+        }
         String cleanIntro = cleanIntro(user.getIntro());
         
         // 加载用户角色
@@ -175,7 +178,10 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
             throw new BusinessException(ErrorCode.ACCOUNT_NOT_FOUND);
         }
         
-        String homepageConfig = extractHomepageConfig(user.getIntro());
+        String homepageConfig = user.getHomepageConfig();
+        if (!StringUtils.hasText(homepageConfig)) {
+            homepageConfig = extractHomepageConfig(user.getIntro());
+        }
         String cleanIntro = cleanIntro(user.getIntro());
         
         // 加载用户角色
@@ -237,15 +243,9 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
         if (StringUtils.hasText(request.getTags())) {
             user.setTags(request.getTags());
         }
-        // homepageConfig暂时存储在intro字段中（用特殊标记分隔），后续可以扩展User实体添加homepageConfig字段
+        
         if (StringUtils.hasText(request.getHomepageConfig())) {
-            // 如果intro中已有配置，先移除
-            String intro = user.getIntro();
-            if (intro != null && intro.contains("<!--HOMEPAGE_CONFIG:")) {
-                intro = intro.substring(0, intro.indexOf("<!--HOMEPAGE_CONFIG:"));
-            }
-            // 将配置追加到intro末尾（用特殊标记）
-            user.setIntro(intro + "<!--HOMEPAGE_CONFIG:" + request.getHomepageConfig() + "-->");
+            user.setHomepageConfig(request.getHomepageConfig());
         }
         
         this.updateById(user);
@@ -285,7 +285,10 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
         long followerCount = 0L;
         
         // 提取个人主页配置
-        String homepageConfig = extractHomepageConfig(user.getIntro());
+        String homepageConfig = user.getHomepageConfig();
+        if (!StringUtils.hasText(homepageConfig)) {
+            homepageConfig = extractHomepageConfig(user.getIntro());
+        }
         String cleanIntro = cleanIntro(user.getIntro());
         
         return UserHomePageResponse.builder()

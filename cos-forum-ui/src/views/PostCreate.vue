@@ -1,37 +1,52 @@
 <template>
   <div class="post-create-page">
     <Header />
-    <div class="container">
-      <el-card>
-        <template #header>
-          <h2>{{ isEditMode ? '编辑作品' : '发布作品' }}</h2>
-        </template>
-        <!-- 如果是编辑被驳回的作品，显示驳回原因 -->
-        <el-alert
-          v-if="isEditMode && auditReason"
-          :title="`驳回原因：${auditReason}`"
-          type="error"
-          :closable="false"
-          style="margin-bottom: 20px"
-        />
-        <el-form :model="form" :rules="rules" ref="formRef" label-width="100px">
-          <el-form-item label="标题" prop="title">
-            <el-input v-model="form.title" placeholder="请输入作品标题" maxlength="20" show-word-limit />
-          </el-form-item>
-          <el-form-item label="内容描述" prop="content">
-            <div style="width: 100%;">
-              <div
-                ref="editorRef"
-                class="rich-editor"
-                contenteditable="true"
-                @input="handleEditorInput"
-                @paste="handlePaste"
-                placeholder="请输入正文 (建议200-2000字)..."
-              ></div>
-              
-              <!-- 工具栏 -->
-              <div style="margin-top: 12px;">
+    <div class="container main-container">
+      <!-- 如果是编辑被驳回的作品，显示驳回原因 -->
+      <el-alert
+        v-if="isEditMode && auditReason"
+        :title="`驳回原因：${auditReason}`"
+        type="error"
+        :closable="false"
+        show-icon
+        style="margin-bottom: 20px"
+      />
+
+      <el-form :model="form" :rules="rules" ref="formRef" class="create-form">
+        <el-row :gutter="24">
+          <!-- 左侧编辑器区域 -->
+          <el-col :span="18">
+            <el-card class="editor-card" shadow="never">
+              <!-- 标题输入 -->
+              <div class="title-input-wrapper">
+                <el-input
+                  v-model="form.title"
+                  placeholder="请输入标题（最多20字）"
+                  maxlength="20"
+                  show-word-limit
+                  class="title-input"
+                />
+              </div>
+
+              <!-- 编辑器工具栏 -->
+              <div class="editor-toolbar">
+                <el-button-group>
+                  <el-button size="small" @click="execCmd('bold')" title="加粗">
+                    <el-icon><sc-icon-bold /></el-icon>
+                  </el-button>
+                  <el-button size="small" @click="execCmd('italic')" title="斜体">
+                    <el-icon><sc-icon-italic /></el-icon>
+                  </el-button>
+                  <el-button size="small" @click="execCmd('formatBlock', 'blockquote')" title="引用">
+                    <el-icon><sc-icon-quote /></el-icon>
+                  </el-button>
+                </el-button-group>
+                
+                <el-divider direction="vertical" />
+
+                <!-- 图片上传按钮 -->
                 <el-upload
+                  class="toolbar-upload"
                   :action="uploadUrl"
                   :show-file-list="false"
                   :on-success="handleImageSuccess"
@@ -41,69 +56,125 @@
                   :data="getUploadData"
                   accept="image/jpeg,image/png"
                 >
-                  <el-button type="primary" plain>
+                  <el-button size="small" type="primary" plain>
                     <el-icon style="margin-right: 4px"><Picture /></el-icon> 插入图片
                   </el-button>
                 </el-upload>
-                <div style="margin-top: 4px; color: #909399; font-size: 12px;">
-                  支持 JPG/PNG 格式，单张不超过 10MB。
-                </div>
+                
+                <span class="toolbar-tip">支持 JPG/PNG，单张 &lt; 10MB</span>
               </div>
+
+              <!-- 编辑器正文 -->
+              <div class="editor-content-wrapper">
+                <div
+                  ref="editorRef"
+                  class="rich-editor"
+                  contenteditable="true"
+                  @input="handleEditorInput"
+                  @paste="handlePaste"
+                  placeholder="请输入正文内容..."
+                ></div>
+              </div>
+            </el-card>
+          </el-col>
+
+          <!-- 右侧设置区域 -->
+          <el-col :span="6">
+            <div class="sidebar-settings">
+              <el-card class="setting-card" shadow="hover">
+                <template #header>
+                  <div class="card-header">
+                    <span>发布设置</span>
+                  </div>
+                </template>
+                
+                <el-form-item label="所属分区" prop="section" class="setting-item">
+                  <el-select
+                    v-model="form.section"
+                    placeholder="选择展区"
+                    style="width: 100%"
+                  >
+                    <el-option label="技巧" value="技巧" />
+                    <el-option label="妆造" value="妆造" />
+                    <el-option label="展会" value="展会" />
+                    <el-option label="闲聊" value="其他" />
+                  </el-select>
+                </el-form-item>
+
+                <el-form-item label="添加标签" class="setting-item">
+                  <el-select
+                    v-model="form.tags"
+                    multiple
+                    filterable
+                    allow-create
+                    default-first-option
+                    placeholder="回车添加标签"
+                    style="width: 100%"
+                  >
+                    <el-option v-for="tag in tagOptions" :key="tag" :label="tag" :value="tag" />
+                  </el-select>
+                  <div class="tag-tips">推荐: Cosplay, 教程, 漫展</div>
+                </el-form-item>
+
+                <el-form-item class="setting-item">
+                  <el-checkbox v-model="form.watermarkFlag" border style="width: 100%">
+                    <el-icon class="mr-1"><Lock /></el-icon> 开启水印保护
+                  </el-checkbox>
+                </el-form-item>
+
+                <div class="action-buttons">
+                  <el-button 
+                    type="primary" 
+                    size="large" 
+                    @click="handleSubmit" 
+                    :loading="loading" 
+                    class="publish-btn"
+                  >
+                    {{ isEditMode ? '更新发布' : '立即发布' }}
+                  </el-button>
+                  <div class="sub-actions">
+                    <el-button v-if="!isEditMode" @click="handleSaveDraft" plain>保存草稿</el-button>
+                    <el-button @click="router.back()" plain>取消</el-button>
+                  </div>
+                </div>
+              </el-card>
+
+              <el-card class="setting-card tips-card" shadow="never">
+                <template #header>
+                  <div class="card-header">
+                    <span><el-icon><Warning /></el-icon> 发帖规范</span>
+                  </div>
+                </template>
+                <ul class="tips-list">
+                  <li>请勿发布违反法律法规的内容</li>
+                  <li>转载请注明出处，尊重原创</li>
+                  <li>图片清晰度高更容易获得推荐</li>
+                  <li>文明交流，理性讨论</li>
+                </ul>
+              </el-card>
             </div>
-          </el-form-item>
-          <el-form-item label="标签">
-            <el-select
-              v-model="form.tags"
-              multiple
-              filterable
-              allow-create
-              placeholder="选择或输入标签"
-              style="width: 100%"
-            >
-              <el-option v-for="tag in tagOptions" :key="tag" :label="tag" :value="tag" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="展区选择">
-            <el-select
-              v-model="form.section"
-              placeholder="选择展区（可选）"
-              clearable
-              style="width: 100%"
-            >
-              <el-option label="角色扮演技巧" value="技巧" />
-              <el-option label="妆造教程" value="妆造" />
-              <el-option label="展会信息" value="展会" />
-              <el-option label="其他" value="其他" />
-            </el-select>
-            <div style="margin-top: 8px; color: #909399; font-size: 12px;">
-              选择作品所属的展区，便于其他用户发现
-            </div>
-          </el-form-item>
-          <el-form-item>
-            <el-checkbox v-model="form.watermarkFlag">添加水印保护</el-checkbox>
-          </el-form-item>
-          <el-form-item>
-            <el-button type="primary" @click="handleSubmit" :loading="loading">
-              {{ isEditMode ? '保存并重新提交审核' : '发布' }}
-            </el-button>
-            <el-button v-if="!isEditMode" @click="handleSaveDraft">保存草稿</el-button>
-            <el-button @click="router.back()">取消</el-button>
-          </el-form-item>
-        </el-form>
-      </el-card>
+          </el-col>
+        </el-row>
+      </el-form>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, computed, watch } from 'vue'
+import { ref, reactive, onMounted, computed, watch, defineComponent, h } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { postApi } from '@/api/post'
 import { tagApi } from '@/api/tag'
 import { ElMessage } from 'element-plus'
-import { Plus, Picture } from '@element-plus/icons-vue'
+import { Plus, Picture, Lock, Warning } from '@element-plus/icons-vue'
 import Header from '@/components/Header.vue'
+
+// 简单的 Icon 组件定义 (SVG paths)
+const createIcon = (d) => defineComponent({ render: () => h('svg', { viewBox: '0 0 1024 1024', width: '1em', height: '1em', fill: 'currentColor' }, [h('path', { d })]) })
+const ScIconBold = createIcon('M224 160h364.544c102.336 0 166.4 56.576 166.4 140.8 0 66.816-39.424 116.48-99.328 132.864C729.088 454.656 768 514.56 768 592c0 106.496-81.28 176-194.56 176H224V160z m134.4 256h212.48c41.984 0 68.48-23.04 68.48-60.16 0-38.4-27.136-60.16-68.48-60.16H358.4v120.32z m0 272h227.84c48.64 0 78.08-25.088 78.08-67.2 0-44.8-31.232-68.48-78.08-68.48H358.4v135.68z')
+const ScIconItalic = createIcon('M448 160h192v86.4H551.68l-88.32 531.2h96.64V864H368v-86.4h80.64l88.32-531.2H448V160z')
+const ScIconQuote = createIcon('M192 160h640v64H192z m0 192h640v64H192z m0 192h640v64H192z m0 192h640v64H192z') // 简化的图标
 
 const router = useRouter()
 const route = useRoute()
@@ -114,6 +185,7 @@ const isEditMode = ref(false)
 const postId = ref(null)
 const draftId = ref(null) // 草稿ID
 const uploadUrl = ref('http://localhost:8080/api/upload')
+const editorRef = ref(null)
 
 // 上传请求头，包含 token
 const uploadHeaders = computed(() => {
@@ -122,11 +194,8 @@ const uploadHeaders = computed(() => {
 })
 
 // 上传时传递的数据（根据水印开关）
-// Element Plus Upload 组件的 data 属性需要是函数形式，函数会在上传时被调用
 const getUploadData = () => {
-  // 直接访问 form.watermarkFlag，确保获取最新值
   const shouldAddWatermark = !!form.watermarkFlag
-  console.log('上传数据函数被调用 - 添加水印:', shouldAddWatermark, 'watermarkFlag:', form.watermarkFlag, '类型:', typeof form.watermarkFlag)
   return {
     addWatermark: shouldAddWatermark
   }
@@ -139,7 +208,7 @@ const form = reactive({
   tags: [],
   watermarkFlag: false,
   status: 0,
-  section: '其他' // 展区：技巧/妆造/展会/其他，默认值为"其他"
+  section: '其他'
 })
 
 const auditReason = ref('')
@@ -157,6 +226,13 @@ const tagOptions = ref([])
 
 const rules = {
   title: [{ required: true, message: '请输入标题', trigger: 'blur' }]
+}
+
+// 简单的富文本命令执行
+const execCmd = (command, value = null) => {
+  document.execCommand(command, false, value)
+  editorRef.value.focus()
+  handleEditorInput() // 触发 input 更新内容
 }
 
 const loadTags = async () => {
@@ -181,8 +257,6 @@ const beforeUpload = (file) => {
     return false
   }
   
-  // 计算当前正文中实际包含的图片数量
-  // 直接查询 DOM 元素，比依赖 form.content 更准确，能避免 input 事件未触发导致的状态不同步问题
   let currentImageCount = 0
   if (editorRef.value) {
     currentImageCount = editorRef.value.getElementsByTagName('img').length
@@ -214,8 +288,6 @@ const handleUploadError = (error) => {
   console.error('上传失败:', error)
   ElMessage.error('文件上传失败，请重试')
 }
-
-const editorRef = ref(null)
 
 const handleEditorInput = () => {
   if (!editorRef.value) return
@@ -456,48 +528,181 @@ onMounted(() => {
 <style scoped>
 .post-create-page {
   min-height: 100vh;
+  background-color: var(--bg-body);
 }
 
-.container {
-  max-width: 900px;
-  margin: 20px auto;
-  padding: 0 20px;
+.main-container {
+  padding-bottom: 60px;
+}
+
+.create-form {
+  margin-top: 20px;
+}
+
+/* 编辑器卡片 */
+.editor-card {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color-light);
+  min-height: 600px;
+  display: flex;
+  flex-direction: column;
+}
+
+:deep(.el-card__body) {
+  padding: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 标题输入 */
+.title-input-wrapper {
+  padding: 20px 30px;
+  border-bottom: 1px solid var(--border-color-light);
+}
+
+.title-input :deep(.el-input__wrapper) {
+  box-shadow: none !important;
+  padding: 0;
+  background: transparent;
+}
+
+.title-input :deep(.el-input__inner) {
+  font-size: 24px;
+  font-weight: 700;
+  height: 40px;
+  line-height: 40px;
+  color: var(--text-primary);
+  border: none;
+}
+
+/* 工具栏 */
+.editor-toolbar {
+  padding: 8px 16px;
+  background-color: #fafafa;
+  border-bottom: 1px solid var(--border-color-light);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.toolbar-upload {
+  display: inline-flex;
+}
+
+.toolbar-tip {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-left: auto;
+}
+
+/* 正文编辑器 */
+.editor-content-wrapper {
+  flex: 1;
+  padding: 20px 30px;
+  background: #fff;
+  cursor: text;
 }
 
 .rich-editor {
   width: 100%;
   min-height: 400px;
-  max-height: 800px;
-  overflow-y: auto;
-  padding: 12px;
-  border: 1px solid #dcdfe6;
-  border-radius: 4px;
-  background-color: #fff;
-  transition: border-color 0.2s;
   outline: none;
-  line-height: 1.6;
-  font-size: 14px;
-  white-space: pre-wrap;
+  font-size: 16px;
+  line-height: 1.8;
+  color: var(--text-regular);
 }
 
-.rich-editor:focus {
-  border-color: #409eff;
-}
-
-/* 编辑器内的图片样式 */
-:deep(.editor-image) {
-  max-width: 80%;
-  display: block;
-  margin: 10px 0;
-  border-radius: 4px;
-  cursor: default;
-}
-
-/* 占位符样式 (纯 CSS 实现) */
 .rich-editor:empty:before {
   content: attr(placeholder);
-  color: #a8abb2;
-  pointer-events: none;
+  color: #c0c4cc;
+}
+
+/* 编辑器内图片样式 */
+:deep(.editor-image) {
+  max-width: 100%;
+  height: auto;
+  margin: 10px 0;
+  border-radius: 4px;
+  display: block;
+}
+
+:deep(blockquote) {
+  margin: 10px 0;
+  padding: 10px 16px;
+  border-left: 4px solid var(--primary-color);
+  background-color: #f5f7fa;
+  color: var(--text-secondary);
+}
+
+/* 右侧侧边栏 */
+.sidebar-settings {
+  position: sticky;
+  top: 84px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.setting-card {
+  border-radius: var(--radius-md);
+  border: none;
+  background: var(--bg-surface);
+}
+
+.card-header {
+  font-weight: 600;
+  font-size: 16px;
+  color: var(--text-primary);
+}
+
+.setting-item {
+  margin-bottom: 20px;
+}
+
+.setting-item:last-child {
+  margin-bottom: 0;
+}
+
+.tag-tips {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 4px;
+}
+
+.action-buttons {
+  margin-top: 30px;
+}
+
+.publish-btn {
+  width: 100%;
+  margin-bottom: 12px;
+  font-weight: 600;
+  letter-spacing: 1px;
+}
+
+.sub-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sub-actions .el-button {
+  flex: 1;
+}
+
+/* 提示卡片 */
+.tips-card :deep(.el-card__header) {
+  border-bottom: 1px solid var(--border-color-lighter);
+  padding: 12px 20px;
+}
+
+.tips-list {
+  padding-left: 20px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 2;
 }
 </style>
 

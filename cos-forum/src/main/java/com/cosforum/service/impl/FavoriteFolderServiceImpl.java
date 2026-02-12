@@ -100,6 +100,15 @@ public class FavoriteFolderServiceImpl extends ServiceImpl<FavoriteFolderMapper,
         return buildFolderResponse(folder);
     }
 
+    @Override
+    public FavoriteFolderResponse getFolderById(Long folderId) {
+        FavoriteFolder folder = this.getById(folderId);
+        if (folder == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
+        return buildFolderResponse(folder);
+    }
+
     private FavoriteFolderResponse buildFolderResponse(FavoriteFolder folder) {
         // 统计收藏夹中的作品数
         long itemCount = favoriteItemMapper.selectCount(new LambdaQueryWrapper<FavoriteItem>()

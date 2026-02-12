@@ -24,5 +24,10 @@ export const favoriteApi = {
   // 获取用户收藏夹（公开）
   getUserFolders(userId) {
     return request.get(`/favorites/folders/user/${userId}`)
+  },
+
+  // 获取收藏夹详情（公开）
+  getFolderById(folderId) {
+    return request.get(`/favorites/folders/${folderId}`)
   }
 }

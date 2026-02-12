@@ -25,4 +25,9 @@ public interface FavoriteFolderService {
      * 获取用户的默认收藏夹
      */
     FavoriteFolderResponse getDefaultFolder(Long userId);
+
+    /**
+     * 根据ID获取收藏夹详情
+     */
+    FavoriteFolderResponse getFolderById(Long folderId);
 }

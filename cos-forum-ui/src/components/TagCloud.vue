@@ -4,6 +4,9 @@
       v-for="tag in tags"
       :key="tag.id"
       class="tag-item"
+      :type="getRandomType()"
+      effect="light"
+      round
       @click="handleTagClick(tag.name)"
     >
       {{ tag.name }}
@@ -27,10 +30,15 @@ const loadTags = async () => {
   }
 }
 
+const getRandomType = () => {
+  const types = ['', 'success', 'info', 'warning', 'danger']
+  return types[Math.floor(Math.random() * types.length)]
+}
+
 const handleTagClick = (tagName) => {
   router.push({
-    path: '/posts',
-    query: { keyword: tagName }
+    path: '/',
+    query: { tag: tagName }
   })
 }
 
@@ -43,15 +51,18 @@ onMounted(() => {
 .tag-cloud {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px;
 }
 
 .tag-item {
   cursor: pointer;
-  transition: all 0.3s;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  border: none;
+  font-weight: 500;
 }
 
 .tag-item:hover {
-  transform: scale(1.1);
+  transform: translateY(-2px);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
 }
 </style>

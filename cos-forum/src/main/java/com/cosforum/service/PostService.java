@@ -40,7 +40,14 @@ public interface PostService {
 
     IPage<PostResponse> getUserFavorites(Long userId, Integer page, Integer pageSize);
 
-    IPage<PostResponse> getFavoritesByFolder(Long userId, Long folderId, Integer page, Integer pageSize);
+    /**
+     * 获取指定收藏夹内的作品
+     * @param folderId 收藏夹ID
+     * @param page 页码
+     * @param pageSize 每页数量
+     * @param currentUserId 当前登录用户ID（用于判断是否点赞/收藏状态），可为null
+     */
+    IPage<PostResponse> getFavoritesByFolder(Long folderId, Integer page, Integer pageSize, Long currentUserId);
 
     /**
      * 置顶作品（版主/管理员）

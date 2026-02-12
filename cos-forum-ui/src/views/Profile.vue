@@ -1,99 +1,239 @@
 <template>
-  <div class="profile-page">
+  <div class="profile-setting-page">
     <Header />
-    <div class="container">
-      <el-card>
-        <template #header>
-          <h2>个人设置</h2>
-        </template>
-        <el-form :model="form" :rules="rules" ref="formRef" label-width="100px">
-          <el-form-item label="头像">
-            <el-upload
-              class="avatar-uploader"
-              :action="uploadUrl"
-              :show-file-list="false"
-              :on-success="handleAvatarSuccess"
-              :on-error="handleAvatarError"
-              :headers="uploadHeaders"
-            >
-              <el-avatar v-if="form.avatar" :src="form.avatar" :size="100" />
-              <el-icon v-else class="avatar-uploader-icon"><Plus /></el-icon>
-            </el-upload>
-          </el-form-item>
-          <el-form-item label="昵称" prop="nickname">
-            <el-input v-model="form.nickname" placeholder="请输入昵称" maxlength="64" />
-          </el-form-item>
-          <el-form-item label="邮箱" prop="email">
-            <el-input v-model="form.email" placeholder="请输入邮箱" />
-          </el-form-item>
-          <el-form-item label="手机号" prop="phone">
-            <el-input v-model="form.phone" placeholder="请输入手机号" />
-          </el-form-item>
-          <el-form-item label="个人简介">
-            <el-input
-              v-model="form.intro"
-              type="textarea"
-              :rows="4"
-              placeholder="请输入个人简介"
-              maxlength="255"
-              show-word-limit
-            />
-          </el-form-item>
-          <el-form-item label="性别">
-            <el-radio-group v-model="form.gender">
-              <el-radio :value="0">未知</el-radio>
-              <el-radio :value="1">男</el-radio>
-              <el-radio :value="2">女</el-radio>
-            </el-radio-group>
-          </el-form-item>
-          <el-form-item label="生日">
-            <el-date-picker
-              v-model="form.birthday"
-              type="date"
-              placeholder="选择生日"
-              format="YYYY-MM-DD"
-              value-format="YYYY-MM-DD"
-            />
-          </el-form-item>
-          <el-form-item label="兴趣标签">
-            <el-select
-              v-model="form.tags"
-              multiple
-              filterable
-              allow-create
-              placeholder="选择或输入兴趣标签"
-              style="width: 100%"
-              :max-collapse-tags="3"
-            >
-              <el-option v-for="tag in availableTags" :key="tag" :label="tag" :value="tag" />
-            </el-select>
-            <div style="margin-top: 8px; color: #909399; font-size: 12px;">
-              选择或输入你的兴趣标签，帮助其他用户了解你
+    <div class="main-container">
+      <div class="settings-layout">
+        <div class="settings-sidebar">
+          <div class="user-mini-card">
+            <el-avatar :size="64" :src="form.avatar" class="mini-avatar">
+              {{ form.nickname?.charAt(0) || 'U' }}
+            </el-avatar>
+            <div class="mini-info">
+              <h3 class="mini-name">{{ form.nickname || '用户' }}</h3>
+              <p class="mini-id">ID: {{ userStore.userInfo?.id }}</p>
             </div>
-          </el-form-item>
-          <el-divider content-position="left">个人主页定制</el-divider>
-          <el-form-item label="主题颜色">
-            <el-color-picker v-model="homepageConfig.themeColor" />
-            <span style="margin-left: 10px;">选择个人主页的主题颜色</span>
-          </el-form-item>
-          <el-form-item label="布局风格">
-            <el-radio-group v-model="homepageConfig.layout">
-              <el-radio value="default">默认</el-radio>
-              <el-radio value="compact">紧凑</el-radio>
-              <el-radio value="spacious">宽松</el-radio>
-            </el-radio-group>
-          </el-form-item>
-          <el-form-item label="显示设置">
-            <el-checkbox v-model="homepageConfig.showStats">显示统计数据</el-checkbox>
-            <el-checkbox v-model="homepageConfig.showTags" style="margin-left: 20px;">显示兴趣标签</el-checkbox>
-            <el-checkbox v-model="homepageConfig.showRecentPosts" style="margin-left: 20px;">显示最近作品</el-checkbox>
-            <el-checkbox v-model="homepageConfig.showFavorites" style="margin-left: 20px;">显示收藏作品</el-checkbox>
-          </el-form-item>
-          <el-form-item>
-            <el-button type="primary" @click="handleSubmit" :loading="loading">保存</el-button>
-          </el-form-item>
-        </el-form>
-      </el-card>
+          </div>
+          
+          <el-menu
+            :default-active="activeTab"
+            class="settings-menu"
+            @select="handleMenuSelect"
+          >
+            <el-menu-item index="basic">
+              <el-icon><User /></el-icon>
+              <span>基本资料</span>
+            </el-menu-item>
+            <el-menu-item index="account">
+              <el-icon><Lock /></el-icon>
+              <span>账号安全</span>
+            </el-menu-item>
+            <el-menu-item index="preference">
+              <el-icon><MagicStick /></el-icon>
+              <span>个性化设置</span>
+            </el-menu-item>
+          </el-menu>
+        </div>
+
+        <div class="settings-content">
+          <el-card shadow="never" class="settings-card">
+            <template #header>
+              <div class="card-header">
+                <h2>{{ currentTitle }}</h2>
+                <el-button type="primary" @click="handleSubmit" :loading="loading">保存修改</el-button>
+              </div>
+            </template>
+
+            <el-form 
+              :model="form" 
+              :rules="rules" 
+              ref="formRef" 
+              label-width="100px"
+              label-position="top"
+              class="settings-form"
+            >
+              <!-- Basic Info Tab -->
+              <div v-show="activeTab === 'basic'">
+                <div class="form-section">
+                  <el-form-item label="头像">
+                    <div class="avatar-upload-wrapper">
+                      <el-upload
+                        class="avatar-uploader"
+                        :action="uploadUrl"
+                        :show-file-list="false"
+                        :on-success="handleAvatarSuccess"
+                        :on-error="handleAvatarError"
+                        :headers="uploadHeaders"
+                      >
+                        <div class="avatar-wrapper">
+                          <el-avatar v-if="form.avatar" :src="form.avatar" :size="100" />
+                          <el-avatar v-else :size="100" icon="UserFilled" />
+                          <div class="upload-mask">
+                            <el-icon><Camera /></el-icon>
+                            <span>更换头像</span>
+                          </div>
+                        </div>
+                      </el-upload>
+                      <div class="avatar-tip">
+                        支持 JPG, PNG 格式，大小不超过 2MB
+                      </div>
+                    </div>
+                  </el-form-item>
+
+                  <el-row :gutter="20">
+                    <el-col :span="12">
+                      <el-form-item label="昵称" prop="nickname">
+                        <el-input v-model="form.nickname" placeholder="请输入昵称" maxlength="20" show-word-limit />
+                      </el-form-item>
+                    </el-col>
+                    <el-col :span="12">
+                      <el-form-item label="性别">
+                        <el-radio-group v-model="form.gender">
+                          <el-radio :value="0">保密</el-radio>
+                          <el-radio :value="1">男</el-radio>
+                          <el-radio :value="2">女</el-radio>
+                        </el-radio-group>
+                      </el-form-item>
+                    </el-col>
+                  </el-row>
+
+                  <el-row :gutter="20">
+                    <el-col :span="12">
+                      <el-form-item label="生日">
+                        <el-date-picker
+                          v-model="form.birthday"
+                          type="date"
+                          placeholder="选择生日"
+                          format="YYYY-MM-DD"
+                          value-format="YYYY-MM-DD"
+                          style="width: 100%"
+                        />
+                      </el-form-item>
+                    </el-col>
+                  </el-row>
+
+                  <el-form-item label="个人简介">
+                    <el-input
+                      v-model="form.intro"
+                      type="textarea"
+                      :rows="4"
+                      placeholder="介绍一下自己吧..."
+                      maxlength="200"
+                      show-word-limit
+                    />
+                  </el-form-item>
+
+                  <el-form-item label="兴趣标签">
+                    <el-select
+                      v-model="form.tags"
+                      multiple
+                      filterable
+                      allow-create
+                      placeholder="选择或输入兴趣标签"
+                      style="width: 100%"
+                      :max-collapse-tags="5"
+                    >
+                      <el-option v-for="tag in availableTags" :key="tag" :label="tag" :value="tag" />
+                    </el-select>
+                    <div class="form-tip">
+                      选择或输入你的兴趣标签，帮助其他用户了解你
+                    </div>
+                  </el-form-item>
+                </div>
+              </div>
+
+              <!-- Account Info Tab -->
+              <div v-show="activeTab === 'account'">
+                <div class="form-section">
+                  <el-form-item label="绑定邮箱" prop="email">
+                    <el-input v-model="form.email" placeholder="请输入邮箱">
+                      <template #prefix><el-icon><Message /></el-icon></template>
+                    </el-input>
+                  </el-form-item>
+                  
+                  <el-form-item label="绑定手机" prop="phone">
+                    <el-input v-model="form.phone" placeholder="请输入手机号">
+                      <template #prefix><el-icon><Iphone /></el-icon></template>
+                    </el-input>
+                  </el-form-item>
+                  
+                  <el-divider />
+                  <div class="security-tips">
+                    <h4><el-icon><Warning /></el-icon> 安全提示</h4>
+                    <p>建议定期修改密码以保护账号安全。</p>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Preference Tab -->
+              <div v-show="activeTab === 'preference'">
+                <div class="form-section">
+                  <div class="section-title">个人主页定制</div>
+                  
+                  <el-form-item label="主题颜色">
+                    <div class="color-picker-wrapper">
+                      <el-color-picker v-model="homepageConfig.themeColor" />
+                      <span class="color-value">{{ homepageConfig.themeColor }}</span>
+                    </div>
+                  </el-form-item>
+                  
+                  <el-form-item label="布局风格">
+                    <div class="layout-options">
+                      <div 
+                        class="layout-option" 
+                        :class="{ active: homepageConfig.layout === 'default' }"
+                        @click="homepageConfig.layout = 'default'"
+                      >
+                        <div class="layout-preview default"></div>
+                        <span>默认</span>
+                      </div>
+                      <div 
+                        class="layout-option" 
+                        :class="{ active: homepageConfig.layout === 'compact' }"
+                        @click="homepageConfig.layout = 'compact'"
+                      >
+                        <div class="layout-preview compact"></div>
+                        <span>紧凑</span>
+                      </div>
+                      <div 
+                        class="layout-option" 
+                        :class="{ active: homepageConfig.layout === 'spacious' }"
+                        @click="homepageConfig.layout = 'spacious'"
+                      >
+                        <div class="layout-preview spacious"></div>
+                        <span>宽松</span>
+                      </div>
+                    </div>
+                  </el-form-item>
+                  
+                  <el-divider />
+                  <div class="section-title">模块显示</div>
+                  
+                  <el-form-item>
+                    <div class="display-toggles">
+                      <div class="toggle-item">
+                        <span class="label">统计数据</span>
+                        <el-switch v-model="homepageConfig.showStats" />
+                      </div>
+                      <div class="toggle-item">
+                        <span class="label">兴趣标签</span>
+                        <el-switch v-model="homepageConfig.showTags" />
+                      </div>
+                      <div class="toggle-item">
+                        <span class="label">最近作品</span>
+                        <el-switch v-model="homepageConfig.showRecentPosts" />
+                      </div>
+                      <div class="toggle-item">
+                        <span class="label">收藏作品</span>
+                        <el-switch v-model="homepageConfig.showFavorites" />
+                      </div>
+                    </div>
+                  </el-form-item>
+                </div>
+              </div>
+            </el-form>
+          </el-card>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -102,7 +242,10 @@
 import { ref, reactive, onMounted, computed } from 'vue'
 import { useUserStore } from '@/stores/user'
 import { ElMessage } from 'element-plus'
-import { Plus } from '@element-plus/icons-vue'
+import { 
+  Plus, User, UserFilled, Lock, MagicStick, 
+  Camera, Message, Iphone, Warning 
+} from '@element-plus/icons-vue'
 import Header from '@/components/Header.vue'
 import { tagApi } from '@/api/tag'
 
@@ -110,7 +253,22 @@ const userStore = useUserStore()
 const formRef = ref()
 const loading = ref(false)
 const uploadUrl = ref('http://localhost:8080/api/upload')
+const activeTab = ref('basic')
 
+const handleMenuSelect = (index) => {
+  activeTab.value = index
+}
+
+const currentTitle = computed(() => {
+  const map = {
+    basic: '基本资料',
+    account: '账号安全',
+    preference: '个性化设置'
+  }
+  return map[activeTab.value]
+})
+
+// ... (keep existing logic)
 // 上传请求头，包含 token
 const uploadHeaders = computed(() => {
   const token = userStore.token
@@ -178,8 +336,6 @@ const loadProfile = async () => {
         console.warn('解析个人主页配置失败:', e)
       }
     }
-    
-    console.log('表单数据:', form)
   } catch (error) {
     console.error('加载个人信息失败:', error)
   }
@@ -196,29 +352,23 @@ const loadAvailableTags = async () => {
 }
 
 const handleAvatarSuccess = (response, file) => {
-  console.log('上传响应:', response)
-  // Element Plus Upload 组件使用原生 XMLHttpRequest，不会经过 axios 拦截器
-  // response 是原始的 ApiResponse 对象：{ code: 0, message: 'ok', data: { url, filename, size } }
   if (response && response.code === 0 && response.data && response.data.url) {
     const url = response.data.url
     form.avatar = url
     // 上传成功后立即保存头像到数据库
     userStore.updateProfile({ avatar: url }).then(() => {
       ElMessage.success('头像上传成功')
-      // 重新加载用户信息
       loadProfile()
     }).catch((error) => {
       console.error('头像保存失败:', error)
       ElMessage.error('头像保存失败')
     })
   } else {
-    console.error('上传响应格式错误:', response)
-    ElMessage.error(response?.message || '头像上传失败：响应格式错误')
+    ElMessage.error(response?.message || '头像上传失败')
   }
 }
 
 const handleAvatarError = (error, file) => {
-  console.error('头像上传失败:', error)
   ElMessage.error('头像上传失败，请重试')
 }
 
@@ -226,17 +376,14 @@ const handleSubmit = async () => {
   await formRef.value.validate()
   loading.value = true
   try {
-    // 确保日期格式正确
     const submitData = {
       ...form,
       birthday: form.birthday ? (typeof form.birthday === 'string' ? form.birthday : form.birthday) : null,
       tags: Array.isArray(form.tags) ? JSON.stringify(form.tags) : form.tags,
       homepageConfig: JSON.stringify(homepageConfig)
     }
-    console.log('提交的数据:', submitData)
     await userStore.updateProfile(submitData)
     ElMessage.success('保存成功')
-    // 重新加载用户信息以更新显示
     await loadProfile()
   } catch (error) {
     console.error('保存失败:', error)
@@ -253,28 +400,306 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.profile-page {
+.profile-setting-page {
   min-height: 100vh;
+  background-color: #f5f7fa;
 }
 
-.container {
-  max-width: 800px;
+.main-container {
+  max-width: 1000px;
   margin: 20px auto;
   padding: 0 20px;
 }
 
-.avatar-uploader {
-  display: block;
+.settings-layout {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
 }
 
-.avatar-uploader-icon {
-  font-size: 28px;
-  color: #8c939d;
+.settings-sidebar {
+  width: 240px;
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.05);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.user-mini-card {
+  padding: 24px 20px;
+  text-align: center;
+  border-bottom: 1px solid #f0f2f5;
+  background: linear-gradient(to bottom, #fcfdff, #fff);
+}
+
+.mini-avatar {
+  border: 2px solid #fff;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+  margin-bottom: 12px;
+}
+
+.mini-name {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #303133;
+}
+
+.mini-id {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #909399;
+}
+
+.settings-menu {
+  border-right: none;
+}
+
+.settings-menu :deep(.el-menu-item) {
+  height: 50px;
+  line-height: 50px;
+  margin: 4px 0;
+  border-left: 3px solid transparent;
+}
+
+.settings-menu :deep(.el-menu-item.is-active) {
+  background-color: #ecf5ff;
+  border-left-color: #409EFF;
+  color: #409EFF;
+  font-weight: 500;
+}
+
+.settings-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-card {
+  border-radius: 8px;
+  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.05);
+}
+
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.card-header h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: #303133;
+}
+
+.settings-form {
+  padding: 10px 0;
+}
+
+/* Form Styles */
+.form-section {
+  max-width: 600px;
+}
+
+.avatar-upload-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.avatar-wrapper {
+  position: relative;
   width: 100px;
   height: 100px;
-  line-height: 100px;
-  text-align: center;
-  border: 1px dashed #d9d9d9;
   border-radius: 50%;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.upload-mask {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 0.5);
+  color: white;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.avatar-wrapper:hover .upload-mask {
+  opacity: 1;
+}
+
+.avatar-tip {
+  font-size: 13px;
+  color: #909399;
+  line-height: 1.5;
+}
+
+.form-tip {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #909399;
+}
+
+.security-tips {
+  background: #fdf6ec;
+  padding: 16px;
+  border-radius: 4px;
+  margin-top: 20px;
+}
+
+.security-tips h4 {
+  margin: 0 0 8px;
+  color: #e6a23c;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.security-tips p {
+  margin: 0;
+  font-size: 13px;
+  color: #606266;
+}
+
+/* Preference Styles */
+.section-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #303133;
+  margin-bottom: 20px;
+}
+
+.color-picker-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.color-value {
+  font-family: monospace;
+  color: #606266;
+}
+
+.layout-options {
+  display: flex;
+  gap: 20px;
+}
+
+.layout-option {
+  cursor: pointer;
+  text-align: center;
+}
+
+.layout-preview {
+  width: 100px;
+  height: 60px;
+  border: 2px solid #dcdfe6;
+  border-radius: 6px;
+  margin-bottom: 8px;
+  transition: all 0.3s;
+  background: #f5f7fa;
+  position: relative;
+}
+
+.layout-option.active .layout-preview {
+  border-color: #409EFF;
+  box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.2);
+}
+
+.layout-option.active span {
+  color: #409EFF;
+  font-weight: 500;
+}
+
+/* Layout preview visual approximations */
+.layout-preview.default::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  right: 6px;
+  height: 12px;
+  background: #e4e7ed;
+  border-radius: 2px;
+}
+.layout-preview.default::after {
+  content: '';
+  position: absolute;
+  top: 24px;
+  left: 6px;
+  width: 40px;
+  height: 20px;
+  background: #e4e7ed;
+  border-radius: 2px;
+}
+
+.layout-preview.compact::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  right: 6px;
+  bottom: 6px;
+  background: repeating-linear-gradient(180deg, #e4e7ed 0, #e4e7ed 10px, transparent 10px, transparent 14px);
+}
+
+.layout-preview.spacious::before {
+  content: '';
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  height: 20px;
+  background: #e4e7ed;
+  border-radius: 2px;
+}
+
+.display-toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.toggle-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 240px;
+  padding: 8px 12px;
+  background: #f5f7fa;
+  border-radius: 6px;
+}
+
+.toggle-item .label {
+  font-size: 14px;
+  color: #606266;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .settings-layout {
+    flex-direction: column;
+  }
+  
+  .settings-sidebar {
+    width: 100%;
+  }
+  
+  .settings-content {
+    width: 100%;
+  }
+  
+  .form-section {
+    max-width: 100%;
+  }
 }
 </style>

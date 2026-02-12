@@ -1,38 +1,79 @@
 <template>
   <div class="register-page">
     <div class="register-container">
+      <div class="register-header">
+        <h1 class="site-title" @click="$router.push('/')">Cosplay Forum</h1>
+        <p class="site-slogan">加入我们，分享你的 Cosplay 世界</p>
+      </div>
+
       <el-card class="register-card">
         <template #header>
-          <h2>注册</h2>
+          <div class="card-header">
+            <h2>创建账号</h2>
+            <p class="subtitle">填写以下信息完成注册</p>
+          </div>
         </template>
-        <el-form :model="form" :rules="rules" ref="formRef">
-          <el-form-item label="用户名" prop="username">
-            <el-input v-model="form.username" placeholder="请输入用户名" />
+        
+        <el-form :model="form" :rules="rules" ref="formRef" size="large">
+          <el-form-item prop="username">
+            <el-input 
+              v-model="form.username" 
+              placeholder="用户名 (3-20字符)" 
+              prefix-icon="User"
+            />
           </el-form-item>
-          <el-form-item label="邮箱" prop="email">
-            <el-input v-model="form.email" placeholder="请输入邮箱" />
+          <el-form-item prop="email">
+            <el-input 
+              v-model="form.email" 
+              placeholder="电子邮箱" 
+              prefix-icon="Message"
+            />
           </el-form-item>
-          <el-form-item label="密码" prop="password">
-            <el-input v-model="form.password" type="password" placeholder="请输入密码" show-password />
+          <el-form-item prop="password">
+            <el-input 
+              v-model="form.password" 
+              type="password" 
+              placeholder="设置密码 (至少6位)" 
+              show-password 
+              prefix-icon="Lock"
+            />
           </el-form-item>
-          <el-form-item label="确认密码" prop="confirmPassword">
-            <el-input v-model="form.confirmPassword" type="password" placeholder="请再次输入密码" show-password />
+          <el-form-item prop="confirmPassword">
+            <el-input 
+              v-model="form.confirmPassword" 
+              type="password" 
+              placeholder="确认密码" 
+              show-password 
+              prefix-icon="Lock"
+            />
           </el-form-item>
-          <el-form-item label="昵称" prop="nickname">
-            <el-input v-model="form.nickname" placeholder="请输入昵称（可选）" />
+          <el-form-item prop="nickname">
+            <el-input 
+              v-model="form.nickname" 
+              placeholder="昵称 (可选)" 
+              prefix-icon="Postcard"
+            />
           </el-form-item>
+          
           <el-form-item>
-            <el-button type="primary" @click="handleRegister" :loading="loading" style="width: 100%">
-              注册
+            <el-button type="primary" @click="handleRegister" :loading="loading" class="submit-btn" round>
+              立即注册
             </el-button>
           </el-form-item>
-          <el-form-item>
-            <div class="login-link">
-              已有账号？<el-link type="primary" @click="$router.push('/login')">立即登录</el-link>
-            </div>
-          </el-form-item>
+          
+          <div class="divider">
+            <span>已有账号？</span>
+          </div>
+          
+          <el-button class="login-btn" @click="$router.push('/login')" round>
+            返回登录
+          </el-button>
         </el-form>
       </el-card>
+      
+      <div class="register-footer">
+        <p>&copy; 2026 Cosplay Forum. All rights reserved.</p>
+      </div>
     </div>
   </div>
 </template>
@@ -42,6 +83,7 @@ import { ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { ElMessage } from 'element-plus'
+import { User, Message, Lock, Postcard } from '@element-plus/icons-vue'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -109,28 +151,126 @@ const handleRegister = async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+  position: relative;
+  overflow: hidden;
+  padding: 40px 20px;
+}
+
+.register-page::before {
+  content: '';
+  position: absolute;
+  top: -10%;
+  right: -10%;
+  width: 50%;
+  height: 50%;
+  background: radial-gradient(circle, rgba(64, 158, 255, 0.1) 0%, rgba(255, 255, 255, 0) 70%);
+  border-radius: 50%;
+}
+
+.register-page::after {
+  content: '';
+  position: absolute;
+  bottom: -10%;
+  left: -10%;
+  width: 50%;
+  height: 50%;
+  background: radial-gradient(circle, rgba(103, 194, 58, 0.1) 0%, rgba(255, 255, 255, 0) 70%);
+  border-radius: 50%;
 }
 
 .register-container {
   width: 100%;
-  max-width: 400px;
-  padding: 20px;
+  max-width: 480px;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.register-header {
+  text-align: center;
+  margin-bottom: 10px;
+}
+
+.site-title {
+  font-size: 32px;
+  font-weight: 800;
+  color: var(--primary-color);
+  margin: 0;
+  cursor: pointer;
+  letter-spacing: -1px;
+}
+
+.site-slogan {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+  font-size: 16px;
 }
 
 .register-card {
-  background: #fff;
-  border-radius: 8px;
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
+  border: none;
+  overflow: hidden;
 }
 
-.register-card h2 {
+.card-header {
   text-align: center;
+  padding: 10px 0;
+}
+
+.card-header h2 {
   margin: 0;
-  color: #333;
+  font-size: 24px;
+  color: var(--text-primary);
+  font-weight: 600;
 }
 
-.login-link {
-  text-align: center;
+.subtitle {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.submit-btn {
   width: 100%;
+  height: 44px;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 1px;
+}
+
+.divider {
+  display: flex;
+  align-items: center;
+  margin: 20px 0;
+  color: var(--text-placeholder);
+  font-size: 14px;
+}
+
+.divider::before,
+.divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border-color-light);
+}
+
+.divider span {
+  padding: 0 12px;
+}
+
+.login-btn {
+  width: 100%;
+  height: 44px;
+}
+
+.register-footer {
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 12px;
+  opacity: 0.8;
 }
 </style>

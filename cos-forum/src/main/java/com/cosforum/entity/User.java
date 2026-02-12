@@ -24,6 +24,7 @@ public class User implements Serializable {
     private Integer gender;
     private LocalDate birthday;
     private String tags;
+    private String homepageConfig;
     private Integer status;
     private String lastLoginIp;
     private LocalDateTime lastLoginAt;

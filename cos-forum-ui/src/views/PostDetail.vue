@@ -1,173 +1,269 @@
 <template>
   <div class="post-detail-page">
     <Header />
-    <div class="container" v-if="post">
-      <el-card>
-        <!-- 审核状态提示 -->
-        <el-alert
-          v-if="isOwnPost && post.auditStatus === 0"
-          title="审核中"
-          type="warning"
-          :closable="false"
-          style="margin-bottom: 20px"
-        >
-          <template #default>
-            您的作品正在审核中，审核通过后将会显示
-          </template>
-        </el-alert>
-        <el-alert
-          v-if="isOwnPost && post.auditStatus === 2"
-          title="审核未通过"
-          type="error"
-          :closable="false"
-          style="margin-bottom: 20px"
-        >
-          <template #default>
-            <div>
-              <p style="margin: 8px 0;">驳回原因：{{ post.auditReason || '不符合社区规范' }}</p>
-              <el-button type="primary" size="small" @click="handleResubmit">
-                修改后重新提交审核
-              </el-button>
-            </div>
-          </template>
-        </el-alert>
-        <div class="post-header">
-          <h1 class="post-title">
-            <el-tag v-if="post.isPinned" type="danger" size="large" effect="dark" style="margin-right: 12px; vertical-align: middle;">
-              <el-icon><Top /></el-icon> 置顶
-            </el-tag>
-            <el-tag v-if="post.isFeatured" type="warning" size="large" effect="dark" style="margin-right: 12px; vertical-align: middle;">
-              <el-icon><Star /></el-icon> 精华
-            </el-tag>
-            <span style="vertical-align: middle;">{{ post.title }}</span>
-          </h1>
-          <div class="post-meta">
-            <el-avatar 
-              :src="post.authorAvatar" 
-              :size="40" 
-              class="author-avatar"
-              @click="goToUserProfile"
-            />
-            <div class="author-info">
-              <div class="author-name" @click="goToUserProfile">{{ post.authorNickname || post.authorName }}</div>
-              <div class="post-time">{{ formatTime(post.createdAt) }}</div>
-            </div>
-            <div class="post-actions">
-              <el-button
-                v-if="isAdmin"
-                :type="post.isPinned ? 'danger' : 'default'"
-                @click="handlePin"
-              >
-                <el-icon><Top /></el-icon>
-                {{ post.isPinned ? '取消置顶' : '置顶' }}
-              </el-button>
-              <el-button
-                v-if="isAdmin"
-                :type="post.isFeatured ? 'warning' : 'default'"
-                @click="handleFeature"
-              >
-                <el-icon><Star /></el-icon>
-                {{ post.isFeatured ? '取消精华' : '精华' }}
-              </el-button>
-              <el-button
-                v-if="isOwnPost"
-                type="danger"
-                @click="handleDelete"
-              >
-                <el-icon><Delete /></el-icon>
-                删除
-              </el-button>
-              <el-button
-                v-if="!isOwnPost && !isAdmin"
-                type="danger"
-                plain
-                @click="handleReport"
-              >
-                <el-icon><Warning /></el-icon>
-                举报
-              </el-button>
-            </div>
-          </div>
-        </div>
-        <div class="post-content">
-          <template v-for="(segment, index) in parsedContent" :key="index">
-            <div v-if="segment.type === 'text'" class="post-text">{{ segment.content }}</div>
-            
-            <div v-else-if="segment.type === 'image-group'" class="post-image-group">
-              <!-- 单张图片 -->
-              <div v-if="segment.images.length === 1" class="post-mixed-image-wrapper">
-                <el-image 
-                  :src="segment.images[0]" 
-                  class="post-mixed-image" 
-                  fit="contain"
-                  :preview-src-list="allImages"
-                  :initial-index="getImageIndex(segment.images[0])"
-                  lazy
-                />
-              </div>
-              <!-- 多张图片网格显示 -->
-              <div v-else class="post-mixed-grid" :style="getGridStyle(segment.images.length)">
-                <div 
-                  v-for="(img, imgIndex) in segment.images" 
-                  :key="imgIndex" 
-                  class="grid-item"
-                >
-                  <el-image 
-                    :src="img" 
-                    class="grid-image"
-                    fit="cover"
-                    :preview-src-list="allImages"
-                    :initial-index="getImageIndex(img)"
-                    lazy
-                  />
+    <div class="main-container" v-if="post">
+      <el-row :gutter="24">
+        <!-- 左侧主要内容 -->
+        <el-col :span="18">
+          <div class="content-wrapper">
+            <!-- 审核状态提示 -->
+            <el-alert
+              v-if="isOwnPost && post.auditStatus === 0"
+              title="审核中"
+              type="warning"
+              show-icon
+              :closable="false"
+              class="audit-alert"
+            >
+              <template #default>
+                您的作品正在审核中，审核通过后将会公开显示
+              </template>
+            </el-alert>
+            <el-alert
+              v-if="isOwnPost && post.auditStatus === 2"
+              title="审核未通过"
+              type="error"
+              show-icon
+              :closable="false"
+              class="audit-alert"
+            >
+              <template #default>
+                <div class="audit-reject-content">
+                  <p>驳回原因：{{ post.auditReason || '不符合社区规范' }}</p>
+                  <el-button type="primary" link @click="handleResubmit">
+                    修改后重新提交审核
+                  </el-button>
+                </div>
+              </template>
+            </el-alert>
+
+            <el-card class="post-card" shadow="never">
+              <div class="post-header">
+                <div class="post-tags-row" v-if="post.isPinned || post.isFeatured">
+                  <el-tag v-if="post.isPinned" type="danger" effect="dark" size="small" class="feature-tag">
+                    <el-icon><Top /></el-icon> 置顶
+                  </el-tag>
+                  <el-tag v-if="post.isFeatured" type="warning" effect="dark" size="small" class="feature-tag">
+                    <el-icon><Star /></el-icon> 精华
+                  </el-tag>
+                </div>
+                
+                <h1 class="post-title">{{ post.title }}</h1>
+                
+                <div class="post-meta-row">
+                  <div class="meta-left">
+                    <span class="meta-item text-secondary">{{ formatTime(post.createdAt) }}</span>
+                    <el-divider direction="vertical" />
+                    <span class="meta-item text-secondary"><el-icon><View /></el-icon> {{ post.viewCount }} 阅读</span>
+                    <el-divider direction="vertical" />
+                    <span class="meta-item text-secondary">
+                       <el-tag size="small" type="info" v-if="post.section">{{ getSectionLabel(post.section) }}</el-tag>
+                    </span>
+                  </div>
+                  
+                  <div class="meta-right">
+                    <el-button v-if="isOwnPost" type="danger" link @click="handleDelete">
+                      <el-icon><Delete /></el-icon> 删除
+                    </el-button>
+                    <el-button v-if="!isOwnPost && !isAdmin" type="warning" link @click="handleReport">
+                      <el-icon><Warning /></el-icon> 举报
+                    </el-button>
+                    
+                    <!-- 管理员操作 -->
+                    <el-dropdown v-if="isAdmin" trigger="click" @command="handleAdminCommand">
+                      <el-button link>
+                        管理 <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                      </el-button>
+                      <template #dropdown>
+                        <el-dropdown-menu>
+                          <el-dropdown-item :command="post.isPinned ? 'unpin' : 'pin'">
+                            {{ post.isPinned ? '取消置顶' : '置顶作品' }}
+                          </el-dropdown-item>
+                          <el-dropdown-item :command="post.isFeatured ? 'unfeature' : 'feature'">
+                            {{ post.isFeatured ? '取消精华' : '设为精华' }}
+                          </el-dropdown-item>
+                        </el-dropdown-menu>
+                      </template>
+                    </el-dropdown>
+                  </div>
                 </div>
               </div>
-            </div>
-          </template>
 
-          <!-- Unused Images Gallery (Images not inserted in content) -->
-          <div v-if="unusedImages.length > 0" class="post-gallery-grid">
-            <div 
-              v-for="(img, index) in unusedImages"
-              :key="index"
-              class="gallery-item-wrapper"
-            >
-              <el-image
-                :src="img"
-                fit="cover"
-                :preview-src-list="allImages"
-                :initial-index="getImageIndex(img)"
-                class="gallery-image"
-                lazy
+              <el-divider class="header-divider" />
+
+              <div class="post-content">
+                <template v-for="(segment, index) in parsedContent" :key="index">
+                  <div v-if="segment.type === 'text'" class="content-paragraph">{{ segment.content }}</div>
+                  
+                  <div v-else-if="segment.type === 'image-group'" class="content-images">
+                    <!-- 单张图片 -->
+                    <div v-if="segment.images.length === 1" class="single-image-wrapper">
+                      <el-image 
+                        :src="segment.images[0]" 
+                        class="content-image" 
+                        fit="contain"
+                        :preview-src-list="allImages"
+                        :initial-index="getImageIndex(segment.images[0])"
+                        lazy
+                      />
+                    </div>
+                    <!-- 多张图片网格 -->
+                    <div v-else class="image-grid" :style="getGridStyle(segment.images.length)">
+                      <div 
+                        v-for="(img, imgIndex) in segment.images" 
+                        :key="imgIndex" 
+                        class="grid-image-item"
+                      >
+                        <el-image 
+                          :src="img" 
+                          class="grid-image"
+                          fit="cover"
+                          :preview-src-list="allImages"
+                          :initial-index="getImageIndex(img)"
+                          lazy
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </template>
+
+                <!-- Unused Images Gallery -->
+                <div v-if="unusedImages.length > 0" class="gallery-section">
+                  <h3 class="gallery-title">图集</h3>
+                  <div class="gallery-grid">
+                    <div 
+                      v-for="(img, index) in unusedImages"
+                      :key="index"
+                      class="gallery-item"
+                    >
+                      <el-image
+                        :src="img"
+                        fit="cover"
+                        :preview-src-list="allImages"
+                        :initial-index="getImageIndex(img)"
+                        class="gallery-image"
+                        lazy
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="post-footer">
+                <div class="post-tags-list" v-if="allTags.length > 0">
+                  <el-tag 
+                    v-for="tag in allTags" 
+                    :key="tag" 
+                    class="footer-tag" 
+                    effect="plain" 
+                    round
+                  >
+                    # {{ tag }}
+                  </el-tag>
+                </div>
+
+                <div class="interaction-bar">
+                  <el-button 
+                    class="action-btn like-btn" 
+                    :class="{ active: post.isLiked }"
+                    :type="post.isLiked ? 'primary' : 'default'" 
+                    round 
+                    size="large"
+                    @click="handleLike"
+                  >
+                    <el-icon class="mr-1"><ThumbUp /></el-icon> 
+                    {{ post.isLiked ? '已赞' : '点赞' }} {{ post.likeCount }}
+                  </el-button>
+                  
+                  <el-button 
+                    class="action-btn fav-btn" 
+                    :class="{ active: post.isFavorited }"
+                    :type="post.isFavorited ? 'warning' : 'default'" 
+                    round 
+                    size="large"
+                    @click="handleFavorite"
+                  >
+                    <el-icon class="mr-1"><Star /></el-icon> 
+                    {{ post.isFavorited ? '已收藏' : '收藏' }} {{ post.favCount }}
+                  </el-button>
+                </div>
+              </div>
+            </el-card>
+
+            <!-- 评论区域 -->
+            <div class="comment-wrapper" id="comment-section">
+              <CommentList
+                :postId="post.id"
+                :postAuthorId="post.authorId"
+                @comment-added="handleCommentAdded"
+                @comment-deleted="handleCommentDeleted"
               />
             </div>
           </div>
+        </el-col>
 
-          <div class="post-tags">
-            <el-tag v-for="tag in allTags" :key="tag" class="tag-item">{{ tag }}</el-tag>
+        <!-- 右侧侧边栏 -->
+        <el-col :span="6">
+          <div class="sidebar">
+            <el-card class="author-card" shadow="hover">
+              <div class="author-profile">
+                <el-avatar 
+                  :src="post.authorAvatar" 
+                  :size="64" 
+                  class="author-avatar-large"
+                  @click="goToUserProfile"
+                />
+                <div class="author-details">
+                  <h3 class="author-nickname" @click="goToUserProfile">
+                    {{ post.authorNickname || post.authorName }}
+                  </h3>
+                  <p class="author-bio">这里可以放用户签名...</p>
+                </div>
+              </div>
+              <div class="author-stats">
+                <div class="stat-box">
+                  <div class="stat-value">--</div>
+                  <div class="stat-label">作品</div>
+                </div>
+                <div class="stat-box">
+                  <div class="stat-value">--</div>
+                  <div class="stat-label">粉丝</div>
+                </div>
+                <div class="stat-box">
+                  <div class="stat-value">--</div>
+                  <div class="stat-label">获赞</div>
+                </div>
+              </div>
+              <div class="author-actions">
+                <el-button type="primary" block round @click="goToUserProfile">访问主页</el-button>
+              </div>
+            </el-card>
+
+            <div class="hot-posts-card" v-if="hotPosts.length > 0">
+              <div class="sidebar-title">热门推荐</div>
+              <div class="hot-post-list">
+                <div 
+                  v-for="hotPost in hotPosts" 
+                  :key="hotPost.id" 
+                  class="hot-post-item"
+                  @click="router.push(`/post/${hotPost.id}`)"
+                >
+                  <div class="hot-post-cover" v-if="hotPost.images && hotPost.images.length > 0">
+                    <el-image :src="hotPost.images[0]" fit="cover" loading="lazy" />
+                  </div>
+                  <div class="hot-post-info">
+                    <div class="hot-post-title">{{ hotPost.title }}</div>
+                    <div class="hot-post-meta">
+                      <span><el-icon><View /></el-icon> {{ hotPost.viewCount }}</span>
+                      <span><el-icon><ThumbUp /></el-icon> {{ hotPost.likeCount }}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
-        </div>
-        <div class="post-stats">
-          <span class="stat-item"><el-icon><View /></el-icon> {{ post.viewCount }} 浏览</span>
-          <span class="stat-item interactable like" :class="{ active: post.isLiked }" @click="handleLike">
-            <el-icon><ThumbUp /></el-icon> {{ post.likeCount }} 点赞
-          </span>
-          <span class="stat-item interactable favorite" :class="{ active: post.isFavorited }" @click="handleFavorite">
-            <el-icon><Star /></el-icon> {{ post.favCount }} 收藏
-          </span>
-          <span class="stat-item"><el-icon><ChatDotRound /></el-icon> {{ post.commentCount }} 评论</span>
-        </div>
-      </el-card>
-
-      <!-- 评论区域 -->
-      <el-card class="comment-card" style="margin-top: 20px">
-        <CommentList
-          :postId="post.id"
-          :postAuthorId="post.authorId"
-          @comment-added="handleCommentAdded"
-          @comment-deleted="handleCommentDeleted"
-        />
-      </el-card>
+        </el-col>
+      </el-row>
     </div>
     
     <!-- 收藏夹选择对话框 -->
@@ -175,62 +271,79 @@
       v-model="favoriteDialogVisible"
       title="选择收藏夹"
       width="400px"
+      align-center
+      class="custom-dialog"
       @opened="handleDialogOpened"
     >
-      <div v-if="favoriteFolders.length === 0" style="text-align: center; padding: 20px; color: #909399;">
+      <div v-if="favoriteFolders.length === 0" class="empty-folder-tip">
         暂无收藏夹，正在创建默认收藏夹...
       </div>
-      <el-radio-group v-model="selectedFolderId" style="width: 100%" v-else>
-        <div v-for="folder in favoriteFolders" :key="folder.id" style="margin-bottom: 12px;">
-          <el-radio :label="folder.id">
-            {{ folder.name }}
-            <el-tag v-if="folder.isDefault" size="small" type="info" style="margin-left: 8px;">默认</el-tag>
-            <span v-if="folder.itemCount !== undefined" style="margin-left: 8px; color: #909399; font-size: 12px;">
-              ({{ folder.itemCount }})
-            </span>
-          </el-radio>
-          <div v-if="folder.description" style="margin-left: 24px; color: #909399; font-size: 12px;">
-            {{ folder.description }}
+      <div class="folder-list" v-else>
+        <el-radio-group v-model="selectedFolderId" class="folder-radio-group">
+          <div 
+            v-for="folder in favoriteFolders" 
+            :key="folder.id" 
+            class="folder-item"
+            :class="{ active: selectedFolderId === folder.id }"
+            @click="selectedFolderId = folder.id"
+          >
+            <el-radio :label="folder.id" class="folder-radio">
+              <span class="folder-name">{{ folder.name }}</span>
+              <el-tag v-if="folder.isDefault" size="small" type="info" effect="plain" class="ml-2">默认</el-tag>
+              <span class="folder-count">({{ folder.itemCount || 0 }})</span>
+            </el-radio>
+            <div v-if="folder.description" class="folder-desc">
+              {{ folder.description }}
+            </div>
           </div>
-        </div>
-      </el-radio-group>
+        </el-radio-group>
+      </div>
       
       <!-- 创建新收藏夹 -->
-      <el-divider>
-        <el-button text type="primary" @click="showCreateFolder = true" style="font-size: 12px;">
-          <el-icon><Plus /></el-icon> 创建新收藏夹
+      <div class="create-folder-section">
+        <el-button 
+          v-if="!showCreateFolder" 
+          text 
+          type="primary" 
+          @click="showCreateFolder = true"
+          class="create-btn"
+        >
+          <el-icon class="mr-1"><Plus /></el-icon> 创建新收藏夹
         </el-button>
-      </el-divider>
-      
-      <el-form
-        v-if="showCreateFolder"
-        :model="newFolderForm"
-        :rules="folderRules"
-        ref="folderFormRef"
-        label-width="80px"
-        size="small"
-      >
-        <el-form-item label="名称" prop="name">
-          <el-input v-model="newFolderForm.name" placeholder="请输入收藏夹名称" maxlength="100" />
-        </el-form-item>
-        <el-form-item label="描述" prop="description">
-          <el-input
-            v-model="newFolderForm.description"
-            type="textarea"
-            :rows="2"
-            placeholder="请输入收藏夹描述（可选）"
-            maxlength="200"
-          />
-        </el-form-item>
-        <el-form-item>
-          <el-button @click="cancelCreateFolder">取消</el-button>
-          <el-button type="primary" @click="createFolder">创建</el-button>
-        </el-form-item>
-      </el-form>
+        
+        <div v-else class="create-form">
+          <el-form
+            :model="newFolderForm"
+            :rules="folderRules"
+            ref="folderFormRef"
+            label-position="top"
+            size="default"
+          >
+            <el-form-item label="名称" prop="name">
+              <el-input v-model="newFolderForm.name" placeholder="请输入收藏夹名称" maxlength="100" />
+            </el-form-item>
+            <el-form-item label="描述" prop="description">
+              <el-input
+                v-model="newFolderForm.description"
+                type="textarea"
+                :rows="2"
+                placeholder="请输入收藏夹描述（可选）"
+                maxlength="200"
+              />
+            </el-form-item>
+            <div class="form-footer">
+              <el-button @click="cancelCreateFolder" size="small">取消</el-button>
+              <el-button type="primary" @click="createFolder" size="small">创建</el-button>
+            </div>
+          </el-form>
+        </div>
+      </div>
       
       <template #footer>
-        <el-button @click="favoriteDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="confirmFavorite" :disabled="!selectedFolderId">确定</el-button>
+        <span class="dialog-footer">
+          <el-button @click="favoriteDialogVisible = false">取消</el-button>
+          <el-button type="primary" @click="confirmFavorite" :disabled="!selectedFolderId">确定</el-button>
+        </span>
       </template>
     </el-dialog>
 
@@ -239,23 +352,32 @@
       v-model="reportDialogVisible"
       title="举报作品"
       width="400px"
+      align-center
+      class="custom-dialog"
     >
-      <el-form :model="reportForm" ref="reportFormRef">
+      <el-form :model="reportForm" ref="reportFormRef" label-position="top">
         <el-form-item label="举报原因" prop="reason" :rules="[{ required: true, message: '请选择举报原因', trigger: 'change' }]">
-          <el-radio-group v-model="reportForm.reason">
-            <el-radio label="垃圾广告">垃圾广告</el-radio>
-            <el-radio label="违规内容">违规内容</el-radio>
-            <el-radio label="恶意攻击">恶意攻击</el-radio>
-            <el-radio label="其他">其他</el-radio>
+          <el-radio-group v-model="reportForm.reason" class="report-reasons">
+            <el-radio border label="垃圾广告">垃圾广告</el-radio>
+            <el-radio border label="违规内容">违规内容</el-radio>
+            <el-radio border label="恶意攻击">恶意攻击</el-radio>
+            <el-radio border label="其他">其他</el-radio>
           </el-radio-group>
         </el-form-item>
         <el-form-item v-if="reportForm.reason === '其他'" prop="otherReason" :rules="[{ required: true, message: '请输入具体原因', trigger: 'blur' }]">
-           <el-input v-model="reportForm.otherReason" placeholder="请输入具体原因" />
+           <el-input 
+            v-model="reportForm.otherReason" 
+            placeholder="请详细描述违规情况..." 
+            type="textarea" 
+            :rows="3"
+          />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="reportDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="confirmReport">提交</el-button>
+        <span class="dialog-footer">
+          <el-button @click="reportDialogVisible = false">取消</el-button>
+          <el-button type="primary" @click="confirmReport">提交举报</el-button>
+        </span>
       </template>
     </el-dialog>
   </div>
@@ -268,7 +390,7 @@ import { useUserStore } from '@/stores/user'
 import { postApi } from '@/api/post'
 import { createReport } from '@/api/report'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { View, Star, ChatDotRound, Plus, Delete, Top } from '@element-plus/icons-vue'
+import { View, Star, ChatDotRound, Plus, Delete, Top, Warning, ArrowDown } from '@element-plus/icons-vue'
 import ThumbUp from '@/components/ThumbUp.vue'
 import Header from '@/components/Header.vue'
 import CommentList from '@/components/CommentList.vue'
@@ -278,6 +400,7 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 const post = ref(null)
+const hotPosts = ref([])
 
 // 判断是否是自己的作品
 const isOwnPost = computed(() => {
@@ -352,8 +475,8 @@ const getGridStyle = (count) => {
   return {
     display: 'grid',
     gridTemplateColumns: `repeat(${cols}, 1fr)`,
-    gap: '6px',
-    margin: '10px 0'
+    gap: '8px',
+    margin: '16px 0'
   }
 }
 
@@ -372,6 +495,11 @@ const getImageIndex = (url) => {
   return allImages.value.indexOf(url)
 }
 
+const getSectionLabel = (section) => {
+  if (section === '其他') return '闲聊'
+  return section
+}
+
 const loadPost = async () => {
   try {
     const postId = route.params.id
@@ -379,6 +507,21 @@ const loadPost = async () => {
   } catch (error) {
     ElMessage.error('加载作品失败')
     console.error(error)
+  }
+}
+
+const loadHotPosts = async () => {
+  try {
+    const res = await postApi.getPosts({ 
+      sort: 'hot', 
+      pageSize: 5,
+      section: post.value?.section // Optional: Recommend from same section
+    })
+    if (res && res.records) {
+      hotPosts.value = res.records.filter(p => p.id !== post.value?.id).slice(0, 5)
+    }
+  } catch (error) {
+    console.error('加载热门推荐失败', error)
   }
 }
 
@@ -396,17 +539,31 @@ const handleLike = async () => {
   }
 }
 
-const handlePin = async () => {
+const handleAdminCommand = async (command) => {
   if (!post.value) return
+  
   try {
-    if (post.value.isPinned) {
-      await postApi.unpinPost(post.value.id)
-      post.value.isPinned = false
-      ElMessage.success('已取消置顶')
-    } else {
-      await postApi.pinPost(post.value.id)
-      post.value.isPinned = true
-      ElMessage.success('已置顶')
+    switch (command) {
+      case 'pin':
+        await postApi.pinPost(post.value.id)
+        post.value.isPinned = true
+        ElMessage.success('已置顶')
+        break
+      case 'unpin':
+        await postApi.unpinPost(post.value.id)
+        post.value.isPinned = false
+        ElMessage.success('已取消置顶')
+        break
+      case 'feature':
+        await postApi.featurePost(post.value.id)
+        post.value.isFeatured = true
+        ElMessage.success('已设为精华')
+        break
+      case 'unfeature':
+        await postApi.unfeaturePost(post.value.id)
+        post.value.isFeatured = false
+        ElMessage.success('已取消精华')
+        break
     }
   } catch (error) {
     console.error('操作失败:', error)
@@ -414,21 +571,26 @@ const handlePin = async () => {
   }
 }
 
-const handleFeature = async () => {
-  if (!post.value) return
+const handleDelete = async () => {
   try {
-    if (post.value.isFeatured) {
-      await postApi.unfeaturePost(post.value.id)
-      post.value.isFeatured = false
-      ElMessage.success('已取消精华')
-    } else {
-      await postApi.featurePost(post.value.id)
-      post.value.isFeatured = true
-      ElMessage.success('已设为精华')
-    }
+    await ElMessageBox.confirm(
+      '确定要删除这个作品吗？此操作无法撤销。',
+      '删除确认',
+      {
+        confirmButtonText: '删除',
+        cancelButtonText: '取消',
+        type: 'warning',
+      }
+    )
+    
+    await postApi.deletePost(post.value.id)
+    ElMessage.success('删除成功')
+    router.push('/')
   } catch (error) {
-    console.error('操作失败:', error)
-    ElMessage.error('操作失败')
+    if (error !== 'cancel') {
+      console.error('删除失败:', error)
+      ElMessage.error('删除失败')
+    }
   }
 }
 
@@ -524,7 +686,6 @@ const loadFavoriteFolders = async () => {
     }
   } catch (error) {
     console.error('加载收藏夹失败:', error)
-    // 如果加载失败，尝试获取默认收藏夹
     try {
       const defaultFolder = await request.get('/favorites/folders/default')
       if (defaultFolder) {
@@ -629,7 +790,13 @@ const confirmFavorite = async () => {
 const formatTime = (time) => {
   if (!time) return ''
   const date = new Date(time)
-  return date.toLocaleString('zh-CN')
+  return date.toLocaleString('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit'
+  })
 }
 
 const handleCommentAdded = () => {
@@ -650,208 +817,508 @@ const goToUserProfile = () => {
   }
 }
 
-const handleResubmit = () => {
-  // 跳转到编辑页面，传递postId
-  router.push({
-    path: '/posts/create',
-    query: { id: post.value.id }
-  })
-}
-
-const handleDelete = async () => {
-  try {
-    await ElMessageBox.confirm('确定要删除这个作品吗？删除后无法恢复！', '警告', {
-      confirmButtonText: '确定',
-      cancelButtonText: '取消',
-      type: 'warning'
-    })
-    
-    try {
-      await postApi.deletePost(post.value.id)
-      ElMessage.success('删除成功')
-      router.push('/posts')
-    } catch (error) {
-      console.error('删除失败:', error)
-      ElMessage.error('删除失败，请重试')
-    }
-  } catch {
-    // 用户取消删除
+onMounted(async () => {
+  await loadPost()
+  if (post.value) {
+    loadHotPosts()
   }
-}
-
-// Duplicate report logic removed
-
-onMounted(() => {
-  loadPost()
 })
 </script>
 
 <style scoped>
 .post-detail-page {
   min-height: 100vh;
+  background-color: var(--bg-body);
 }
 
-.container {
-  max-width: 1000px;
+.main-container {
+  max-width: 1200px;
   margin: 20px auto;
   padding: 0 20px;
 }
 
-.post-header h1 {
-  font-size: 24px;
-  margin-bottom: 16px;
-  color: #333;
+.content-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
 }
 
-.post-meta {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+.audit-alert {
+  margin-bottom: 0;
+}
+
+.post-card {
+  border: none;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.post-header {
   margin-bottom: 20px;
 }
 
-.author-info {
-  flex: 1;
+.post-tags-row {
+  margin-bottom: 12px;
 }
 
-.author-avatar {
-  cursor: pointer;
-  transition: all 0.3s ease;
+.feature-tag {
+  margin-right: 8px;
 }
 
-.author-avatar:hover {
-  transform: scale(1.1);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+.post-title {
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.4;
+  margin: 0 0 16px 0;
 }
 
-.author-name {
-  font-weight: 500;
-  color: #333;
-  cursor: pointer;
-  transition: color 0.3s ease;
-  display: inline-block;
-}
-
-.author-name:hover {
-  color: #409EFF;
-  text-decoration: underline;
-}
-
-.post-time {
-  font-size: 12px;
-  color: #909399;
-}
-
-.post-actions {
+.post-meta-row {
   display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.meta-left {
+  display: flex;
+  align-items: center;
   gap: 8px;
 }
 
-.post-content {
+.header-divider {
   margin: 20px 0;
 }
 
-.post-gallery-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
-  margin-bottom: 20px;
+.post-content {
+  font-size: 17px;
+  line-height: 1.8;
+  color: var(--text-regular);
+  min-height: 200px;
+  letter-spacing: 0.02em;
 }
 
-.gallery-item-wrapper {
-  aspect-ratio: 1 / 1;
-  width: 100%;
+.content-paragraph {
+  margin-bottom: 24px;
+  text-align: justify;
+  white-space: pre-wrap;
+}
+
+.content-images {
+  margin: 32px 0;
+}
+
+.single-image-wrapper {
+  display: flex;
+  justify-content: center;
+  background-color: var(--bg-body);
+  border-radius: var(--radius-md);
   overflow: hidden;
 }
 
-.gallery-image {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-.post-mixed-image-wrapper {
-  text-align: center;
-  margin: 10px 0;
-}
-
-.post-mixed-image {
+.content-image {
   max-width: 100%;
-  max-height: 600px;
-  border-radius: 4px;
+  max-height: 800px;
 }
 
-.grid-item {
-  aspect-ratio: 1 / 1;
-  width: 100%;
+.image-grid {
+  display: grid;
+}
+
+.grid-image-item {
+  aspect-ratio: 1;
   overflow: hidden;
-  border-radius: 4px;
-  background-color: #f5f7fa;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-body);
 }
 
 .grid-image {
   width: 100%;
   height: 100%;
-  display: block;
+  transition: transform 0.3s ease;
 }
 
-.post-text {
-  line-height: 1.8;
-  color: #606266;
-  margin-bottom: 20px;
+.grid-image:hover {
+  transform: scale(1.05);
 }
 
-/* Ensure images in content (mixed layout) are responsive */
-:deep(.post-text img) {
-  max-width: 100%;
-  height: auto;
-  display: block;
-  margin: 10px auto;
-  border-radius: 4px;
+.gallery-section {
+  margin-top: 40px;
+  padding-top: 20px;
+  border-top: 1px dashed var(--border-color);
 }
 
-.post-tags {
+.gallery-title {
+  font-size: 18px;
+  font-weight: 600;
+  margin-bottom: 16px;
+}
+
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.gallery-item {
+  aspect-ratio: 1;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background-color: var(--bg-body);
+}
+
+.gallery-image {
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  transition: opacity 0.3s;
+}
+
+.gallery-image:hover {
+  opacity: 0.9;
+}
+
+.post-footer {
+  margin-top: 40px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+}
+
+.post-tags-list {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 20px;
+  justify-content: center;
 }
 
-.post-stats {
+.footer-tag {
+  cursor: pointer;
+}
+
+.interaction-bar {
   display: flex;
   gap: 24px;
-  padding-top: 20px;
-  border-top: 1px solid #ebeef5;
-  color: #909399;
-  font-size: 14px;
 }
 
-.post-stats .el-icon {
+.action-btn {
+  padding: 12px 32px;
+  font-size: 16px;
+  transition: all 0.3s;
+}
+
+.action-btn.active {
+  transform: scale(1.05);
+}
+
+.action-btn .el-icon {
+  font-size: 18px;
+}
+
+.comment-wrapper {
+  background: var(--bg-surface);
+  border-radius: var(--radius-md);
+  padding: 24px;
+  box-shadow: var(--shadow-sm);
+}
+
+/* Sidebar Styles */
+.sidebar {
+  position: sticky;
+  top: 84px; /* Header height + gap */
+}
+
+.author-card {
+  border: none;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  text-align: center;
+}
+
+.author-profile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.author-avatar-large {
+  margin-bottom: 12px;
+  cursor: pointer;
+  border: 2px solid var(--bg-body);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+  transition: transform 0.3s;
+}
+
+.author-avatar-large:hover {
+  transform: rotate(360deg);
+}
+
+.author-nickname {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0 0 8px 0;
+  cursor: pointer;
+}
+
+.author-nickname:hover {
+  color: var(--primary-color);
+}
+
+.author-bio {
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin: 0;
+  line-height: 1.4;
+}
+
+.author-stats {
+  display: flex;
+  justify-content: space-around;
+  margin: 20px 0;
+  padding: 16px 0;
+  border-top: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.stat-box {
+  text-align: center;
+}
+
+.stat-value {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 4px;
+}
+
+.stat-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* Hot Posts Widget */
+.hot-posts-card {
+  margin-top: 20px;
+  background: var(--bg-surface);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  box-shadow: var(--shadow-sm);
+}
+
+.sidebar-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 16px;
+  padding-left: 8px;
+  border-left: 4px solid var(--primary-color);
+}
+
+.hot-post-item {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 16px;
+  cursor: pointer;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  transition: background-color 0.2s;
+}
+
+.hot-post-item:hover {
+  background-color: var(--bg-hover);
+}
+
+.hot-post-item:last-child {
+  margin-bottom: 0;
+}
+
+.hot-post-cover {
+  width: 80px;
+  height: 60px;
+  flex-shrink: 0;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.hot-post-cover .el-image {
+  width: 100%;
+  height: 100%;
+}
+
+.hot-post-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+}
+
+.hot-post-title {
+  font-size: 14px;
+  color: var(--text-regular);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-bottom: 4px;
+}
+
+.hot-post-item:hover .hot-post-title {
+  color: var(--primary-color);
+}
+
+.hot-post-meta {
+  display: flex;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.hot-post-meta span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.author-avatar-large {
+  border: 2px solid var(--border-color-light);
+  margin-bottom: 12px;
+  cursor: pointer;
+  transition: transform 0.3s;
+}
+
+.author-avatar-large:hover {
+  transform: scale(1.05);
+}
+
+.author-nickname {
+  font-size: 18px;
+  font-weight: 600;
+  margin: 0 0 8px 0;
+  cursor: pointer;
+}
+
+.author-bio {
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin: 0;
+  line-height: 1.4;
+}
+
+.author-stats {
+  display: flex;
+  justify-content: space-around;
+  margin-bottom: 24px;
+  padding: 16px 0;
+  border-top: 1px solid var(--border-color-lighter);
+  border-bottom: 1px solid var(--border-color-lighter);
+}
+
+.stat-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stat-value {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.stat-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* Dialog Customization */
+.folder-list {
+  max-height: 300px;
+  overflow-y: auto;
+  margin-bottom: 20px;
+}
+
+.folder-item {
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background-color 0.2s;
+  border: 1px solid transparent;
+  margin-bottom: 8px;
+}
+
+.folder-item:hover {
+  background-color: var(--bg-hover);
+}
+
+.folder-item.active {
+  background-color: var(--primary-light-9);
+  border-color: var(--primary-light-5);
+}
+
+.folder-radio {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.folder-name {
+  font-weight: 500;
+}
+
+.folder-count {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-left: 4px;
+}
+
+.folder-desc {
+  margin-left: 24px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.create-folder-section {
+  border-top: 1px solid var(--border-color-lighter);
+  padding-top: 16px;
+}
+
+.create-form {
+  background-color: var(--bg-body);
+  padding: 16px;
+  border-radius: var(--radius-sm);
+}
+
+.form-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.mr-1 {
   margin-right: 4px;
 }
 
-.stat-item {
+.ml-2 {
+  margin-left: 8px;
+}
+
+.report-reasons {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
 }
 
-.stat-item.interactable {
-  cursor: pointer;
-  transition: all 0.3s;
-  padding: 4px 8px;
-  border-radius: 4px;
-}
-
-.stat-item.interactable:hover {
-  background-color: #f5f7fa;
-}
-
-.stat-item.like.active {
-  color: #F56C6C;
-}
-
-.stat-item.favorite.active {
-  color: #E6A23C;
+.report-reasons .el-radio {
+  margin-right: 0;
+  width: 100%;
 }
 </style>
-

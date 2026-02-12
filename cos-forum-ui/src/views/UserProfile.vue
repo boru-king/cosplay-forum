@@ -1,134 +1,163 @@
 <template>
-  <div class="user-profile-page" :class="containerClass" :style="pageStyle">
+  <div class="user-profile-page" :style="pageStyle" :class="containerClass">
     <Header />
-    <div class="container" v-if="userInfo">
-      <el-card>
-        <div class="profile-header">
-          <el-avatar :src="userInfo.avatar" :size="80" />
-          <div class="profile-info">
-            <h2>{{ userInfo.nickname || userInfo.username }}</h2>
-            <div class="profile-details">
-              <div class="detail-item" v-if="userInfo.gender !== null && userInfo.gender !== undefined">
-                <el-icon><User /></el-icon>
-                <span>{{ getGenderText(userInfo.gender) }}</span>
-              </div>
-              <div class="detail-item" v-if="userInfo.birthday">
-                <el-icon><Calendar /></el-icon>
-                <span>{{ formatBirthday(userInfo.birthday) }}</span>
-                <span v-if="calculateAge(userInfo.birthday)" class="age">({{ calculateAge(userInfo.birthday) }}岁)</span>
-              </div>
-              <div class="detail-item" v-if="isOwnProfile && userInfo.email">
-                <el-icon><Message /></el-icon>
-                <span>{{ userInfo.email }}</span>
-              </div>
-              <div class="detail-item" v-if="userInfo.createdAt">
-                <el-icon><Clock /></el-icon>
-                <span>注册于 {{ formatDate(userInfo.createdAt) }}</span>
-              </div>
+    
+    <!-- Profile Hero Section -->
+    <div class="profile-hero">
+      <!-- <div class="cover-image"></div> -->
+      <div class="profile-header-content container">
+        <div class="profile-main">
+          <el-avatar :src="userInfo?.avatar" :size="120" class="profile-avatar">
+            {{ userInfo?.nickname?.charAt(0) || userInfo?.username?.charAt(0) }}
+          </el-avatar>
+          
+          <div class="profile-info-block">
+            <h1 class="nickname">{{ userInfo?.nickname || userInfo?.username }}</h1>
+            <p class="bio" v-if="userInfo?.intro">{{ userInfo?.intro }}</p>
+            <p class="bio placeholder" v-else>这个人很懒，什么都没写~</p>
+            
+            <div class="profile-meta">
+              <span class="meta-item" v-if="userInfo?.gender !== null">
+                <el-icon><User /></el-icon> {{ getGenderText(userInfo?.gender) }}
+              </span>
+              <span class="meta-item" v-if="userInfo?.birthday">
+                <el-icon><Calendar /></el-icon> {{ formatBirthday(userInfo?.birthday) }}
+                <span class="age" v-if="calculateAge(userInfo?.birthday)">({{ calculateAge(userInfo?.birthday) }}岁)</span>
+              </span>
+              <span class="meta-item">
+                <el-icon><Clock /></el-icon> 加入于 {{ formatDate(userInfo?.createdAt) }}
+              </span>
             </div>
-            <p v-if="userInfo.intro" class="profile-intro">{{ userInfo.intro }}</p>
-            <div class="profile-stats" v-if="isOwnProfile || homepageConfig.showStats">
-              <span>作品 {{ userInfo.postCount || 0 }}</span>
-              <span>点赞 {{ userInfo.likeCount || 0 }}</span>
-              <span>收藏 {{ userInfo.favoriteCount || 0 }}</span>
+
+            <div class="profile-tags" v-if="(isOwnProfile || homepageConfig.showTags) && parsedTags.length > 0">
+              <el-tag
+                v-for="(tag, index) in parsedTags"
+                :key="index"
+                effect="plain"
+                round
+                size="small"
+                class="user-tag"
+              >
+                {{ tag }}
+              </el-tag>
             </div>
           </div>
+
+          <div class="profile-actions" v-if="isOwnProfile">
+            <el-button type="primary" round plain @click="router.push('/profile')">
+              <el-icon><Edit /></el-icon> 编辑资料
+            </el-button>
+          </div>
         </div>
-        <div v-if="(isOwnProfile || homepageConfig.showTags) && userInfo.tags" class="profile-tags">
-          <el-tag
-            v-for="(tag, index) in parsedTags"
-            :key="index"
-            style="margin-right: 8px; margin-bottom: 8px;"
-          >
-            {{ tag }}
-          </el-tag>
+
+        <div class="profile-stats-bar" v-if="isOwnProfile || homepageConfig.showStats">
+          <div class="stat-item">
+            <div class="stat-value">{{ userInfo?.postCount || 0 }}</div>
+            <div class="stat-label">作品</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-value">{{ userInfo?.likeCount || 0 }}</div>
+            <div class="stat-label">获赞</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-value">{{ userInfo?.favoriteCount || 0 }}</div>
+            <div class="stat-label">收藏</div>
+          </div>
         </div>
-      </el-card>
-      
-      <!-- 内容导航栏 -->
-      <el-card class="content-tabs-card" v-if="(isOwnProfile || homepageConfig.showRecentPosts) && (isOwnProfile || homepageConfig.showFavorites)">
-        <el-tabs v-model="activeTab" @tab-change="handleTabChange">
+      </div>
+    </div>
+
+    <div class="container main-content" v-if="userInfo">
+      <!-- Content Tabs -->
+      <div class="content-section">
+        <el-tabs v-model="activeTab" @tab-change="handleTabChange" class="profile-tabs">
           <el-tab-pane 
             v-if="isOwnProfile || homepageConfig.showRecentPosts"
-            label="我的作品" 
+            label="作品" 
             name="posts"
           >
             <div class="tab-content">
-              <PostList :author-id="userInfo.id" layout="feed" />
+              <PostList :author-id="userInfo.id" layout="feed" :cols="getPostCols" />
             </div>
           </el-tab-pane>
           <el-tab-pane 
             v-if="isOwnProfile || homepageConfig.showFavorites"
-            :label="isOwnProfile ? '我的收藏' : 'TA的收藏'" 
+            label="收藏夹" 
             name="favorites"
           >
             <div class="tab-content">
+              <div class="tab-actions" v-if="isOwnProfile">
+                <el-button type="primary" plain @click="showCreateFolderDialog = true">
+                  <el-icon><FolderAdd /></el-icon> 新建收藏夹
+                </el-button>
+              </div>
+
               <div v-if="loadingFolders" class="loading-container">
                 <el-skeleton :rows="3" animated />
               </div>
               <div v-else-if="favoriteFolders.length === 0" class="empty-container">
-                <el-empty description="还没有收藏任何作品" />
+                <el-empty description="暂无收藏夹" />
               </div>
-              <div v-else class="favorites-by-folder">
+              <div v-else class="favorites-list">
                 <div 
                   v-for="folder in favoriteFolders" 
                   :key="folder.id" 
-                  class="folder-section"
+                  class="folder-list-item"
+                  @click="goToFolderDetail(folder.id)"
                 >
-                  <div class="folder-header">
-                    <h4 
-                      class="folder-name clickable"
-                      @click="goToFolderDetail(folder.id)"
+                  <div class="folder-list-icon">
+                    <el-icon><StarFilled /></el-icon>
+                  </div>
+                  <div class="folder-list-info">
+                    <div class="folder-list-header">
+                      <h4 class="folder-name">
+                        {{ folder.name }}
+                        <el-icon v-if="folder.isDefault" class="default-icon" title="默认收藏夹"><Lock /></el-icon>
+                      </h4>
+                      <span class="folder-count">{{ folder.itemCount || 0 }} 个内容</span>
+                    </div>
+                    <p class="folder-desc">{{ folder.description || '暂无描述' }}</p>
+                  </div>
+                  <div class="folder-list-actions" v-if="isOwnProfile">
+                     <el-button 
+                      v-if="!folder.isDefault" 
+                      type="danger" 
+                      link 
+                      @click.stop="handleDeleteFolder(folder)"
                     >
-                      {{ folder.name }}
-                      <el-tag v-if="folder.isDefault" size="small" type="info" style="margin-left: 8px;">默认</el-tag>
-                      <span class="folder-count">({{ folder.itemCount || 0 }})</span>
-                    </h4>
-                    <p v-if="folder.description" class="folder-description">{{ folder.description }}</p>
+                      删除
+                    </el-button>
                   </div>
                 </div>
               </div>
             </div>
           </el-tab-pane>
         </el-tabs>
-      </el-card>
-      
-      <!-- 如果没有两个tab都显示，则单独显示 -->
-      <div v-else>
-        <div class="user-posts" v-if="isOwnProfile || homepageConfig.showRecentPosts">
-          <h3>{{ isOwnProfile ? '我的作品' : 'TA的作品' }}</h3>
-          <PostList :author-id="userInfo.id" layout="feed" />
-        </div>
-        <div class="user-favorites" v-if="isOwnProfile || homepageConfig.showFavorites">
-          <h3>{{ isOwnProfile ? '我的收藏' : 'TA的收藏' }}</h3>
-          <div v-if="loadingFolders" class="loading-container">
-            <el-skeleton :rows="3" animated />
-          </div>
-          <div v-else-if="favoriteFolders.length === 0" class="empty-container">
-            <el-empty description="还没有收藏任何作品" />
-          </div>
-          <div v-else class="favorites-by-folder">
-            <div 
-              v-for="folder in favoriteFolders" 
-              :key="folder.id" 
-              class="folder-section"
-            >
-              <div class="folder-header">
-                <h4 
-                  class="folder-name clickable"
-                  @click="goToFolderDetail(folder.id)"
-                >
-                  {{ folder.name }}
-                  <el-tag v-if="folder.isDefault" size="small" type="info" style="margin-left: 8px;">默认</el-tag>
-                  <span class="folder-count">({{ folder.itemCount || 0 }})</span>
-                </h4>
-                <p v-if="folder.description" class="folder-description">{{ folder.description }}</p>
-              </div>
-            </div>
-          </div>
-        </div>
       </div>
     </div>
+
+    <!-- 创建收藏夹对话框 -->
+    <el-dialog
+      v-model="showCreateFolderDialog"
+      title="新建收藏夹"
+      width="400px"
+      append-to-body
+    >
+      <el-form :model="createFolderForm" :rules="createFolderRules" ref="createFolderFormRef" label-width="80px">
+        <el-form-item label="名称" prop="name">
+          <el-input v-model="createFolderForm.name" placeholder="请输入收藏夹名称" maxlength="20" show-word-limit />
+        </el-form-item>
+        <el-form-item label="描述" prop="description">
+          <el-input v-model="createFolderForm.description" type="textarea" placeholder="请输入收藏夹描述" maxlength="100" show-word-limit :rows="3" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button @click="showCreateFolderDialog = false">取消</el-button>
+          <el-button type="primary" @click="handleCreateFolder" :loading="creatingFolder">确定</el-button>
+        </div>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -136,10 +165,12 @@
 import { ref, onMounted, onActivated, onUnmounted, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
-import { User, Calendar, Message, Clock } from '@element-plus/icons-vue'
+import { User, Calendar, Message, Clock, Edit, StarFilled, Lock, Delete, FolderAdd } from '@element-plus/icons-vue'
 import request from '@/utils/request'
 import Header from '@/components/Header.vue'
 import PostList from '@/components/PostList.vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { favoriteApi } from '@/api/favorite'
 
 const route = useRoute()
 const router = useRouter()
@@ -148,6 +179,21 @@ const userInfo = ref(null)
 const activeTab = ref('posts')
 const favoriteFolders = ref([])
 const loadingFolders = ref(false)
+
+// 创建收藏夹相关
+const showCreateFolderDialog = ref(false)
+const createFolderFormRef = ref(null)
+const creatingFolder = ref(false)
+const createFolderForm = ref({
+  name: '',
+  description: ''
+})
+const createFolderRules = {
+  name: [
+    { required: true, message: '请输入收藏夹名称', trigger: 'blur' },
+    { min: 1, max: 20, message: '长度在 1 到 20 个字符', trigger: 'blur' }
+  ]
+}
 
 // 个人主页配置（默认值）
 const homepageConfig = ref({
@@ -192,7 +238,7 @@ const loadUserInfo = async () => {
     
     // 如果是自己的主页或允许显示收藏，加载收藏夹列表
     if (isOwnProfile.value || homepageConfig.value.showFavorites) {
-      await loadFavoriteFolders()
+      loadFavoriteFolders()
     }
   } catch (error) {
     console.error('加载用户信息失败:', error)
@@ -210,15 +256,13 @@ const loadFavoriteFolders = async () => {
       // 查看自己的收藏，获取所有收藏夹
       folders = await request.get('/favorites/folders')
     } else {
-      // 查看别人的收藏，只显示默认收藏夹
-      try {
-        const defaultFolder = await request.get(`/favorites/folders/user/${userInfo.value.id}`)
-        // 只显示默认收藏夹
-        folders = defaultFolder ? defaultFolder.filter(f => f.isDefault) : []
-      } catch (error) {
-        console.error('加载用户收藏夹失败:', error)
-        folders = []
-      }
+      // 查看别人的收藏，显示所有公开的收藏夹（目前所有收藏夹都公开）
+      // 之前只显示默认收藏夹的逻辑：
+      // const defaultFolder = await request.get(`/favorites/folders/user/${userInfo.value.id}`)
+      // folders = defaultFolder ? defaultFolder.filter(f => f.isDefault) : []
+      
+      // 现在改为显示该用户的所有收藏夹：
+      folders = await request.get(`/favorites/folders/user/${userInfo.value.id}`)
     }
     favoriteFolders.value = folders || []
   } catch (error) {
@@ -246,14 +290,6 @@ const parsedTags = computed(() => {
   }
 })
 
-// 应用主题颜色
-const pageStyle = computed(() => {
-  return {
-    '--theme-color': homepageConfig.value.themeColor,
-    '--theme-color-rgb': hexToRgb(homepageConfig.value.themeColor)
-  }
-})
-
 // 将十六进制颜色转换为RGB
 const hexToRgb = (hex) => {
   const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex)
@@ -261,6 +297,29 @@ const hexToRgb = (hex) => {
     ? `${parseInt(result[1], 16)}, ${parseInt(result[2], 16)}, ${parseInt(result[3], 16)}`
     : '64, 158, 255'
 }
+
+// 生成颜色变体 (light/dark)
+const adjustColor = (color, amount) => {
+  return '#' + color.replace(/^#/, '').replace(/../g, color => ('0' + Math.min(255, Math.max(0, parseInt(color, 16) + amount)).toString(16)).substr(-2));
+}
+
+// 应用主题颜色
+const pageStyle = computed(() => {
+  const themeColor = homepageConfig.value.themeColor || '#409EFF'
+  return {
+    '--el-color-primary': themeColor,
+    '--el-color-primary-light-3': adjustColor(themeColor, 40),
+    '--el-color-primary-light-5': adjustColor(themeColor, 60),
+    '--el-color-primary-light-7': adjustColor(themeColor, 80),
+    '--el-color-primary-light-8': adjustColor(themeColor, 90),
+    '--el-color-primary-light-9': adjustColor(themeColor, 95),
+    '--el-color-primary-dark-2': adjustColor(themeColor, -20),
+    '--primary-color': themeColor,
+    '--primary-color-rgb': hexToRgb(themeColor),
+    '--primary-color-light': `rgba(${hexToRgb(themeColor)}, 0.1)`,
+    '--bg-body': `rgba(${hexToRgb(themeColor)}, 0.03)` // 页面背景色带淡主题色
+  }
+})
 
 // 应用布局风格
 const containerClass = computed(() => {
@@ -271,17 +330,17 @@ const containerClass = computed(() => {
   }
 })
 
-// 根据布局风格计算预览数量
-const getPreviewLimit = computed(() => {
+// 根据布局风格计算预览数量 (列数)
+const getPostCols = computed(() => {
   const layout = homepageConfig.value.layout
   switch (layout) {
     case 'compact':
-      return 2 // 紧凑布局显示2个
+      return 5 // 紧凑布局显示5个
     case 'spacious':
-      return 4 // 宽松布局显示4个
+      return 3 // 宽松布局显示3个
     case 'default':
     default:
-      return 3 // 默认布局显示3个
+      return 4 // 默认布局显示4个
   }
 })
 
@@ -337,6 +396,56 @@ const handleFavoriteChange = () => {
   }
 }
 
+// 删除收藏夹
+const handleDeleteFolder = async (folder) => {
+  try {
+    await ElMessageBox.confirm(
+      `确定要删除收藏夹"${folder.name}"吗？删除后该收藏夹中的所有作品将被移除，此操作不可恢复！`,
+      '删除确认',
+      {
+        confirmButtonText: '删除',
+        cancelButtonText: '取消',
+        type: 'warning',
+        confirmButtonClass: 'el-button--danger'
+      }
+    )
+    
+    try {
+      await favoriteApi.deleteFolder(folder.id)
+      ElMessage.success('删除成功')
+      loadFavoriteFolders() // 刷新列表
+    } catch (error) {
+      console.error('删除收藏夹失败:', error)
+      ElMessage.error(error.message || '删除失败，请重试')
+    }
+  } catch {
+    // Cancelled
+  }
+}
+
+// 创建收藏夹
+const handleCreateFolder = async () => {
+  if (!createFolderFormRef.value) return
+  
+  await createFolderFormRef.value.validate(async (valid) => {
+    if (valid) {
+      creatingFolder.value = true
+      try {
+        await favoriteApi.createFolder(createFolderForm.value)
+        ElMessage.success('创建成功')
+        showCreateFolderDialog.value = false
+        createFolderForm.value = { name: '', description: '' }
+        loadFavoriteFolders() // 刷新列表
+      } catch (error) {
+        console.error('创建收藏夹失败:', error)
+        ElMessage.error(error.message || '创建失败，请重试')
+      } finally {
+        creatingFolder.value = false
+      }
+    }
+  })
+}
+
 onMounted(() => {
   loadUserInfo()
   // 根据路由或配置决定默认显示的tab
@@ -365,306 +474,349 @@ onUnmounted(() => {
 <style scoped>
 .user-profile-page {
   min-height: 100vh;
-  background: linear-gradient(135deg, rgba(var(--theme-color-rgb, 64, 158, 255), 0.05) 0%, #f5f5f5 100%);
-  transition: background 0.3s ease;
+  background-color: var(--bg-body);
 }
 
-.container {
-  max-width: 1200px;
-  margin: 20px auto;
-  padding: 0 20px;
-  transition: max-width 0.3s ease, padding 0.3s ease;
-}
-
-/* 布局风格 */
-.user-profile-page.layout-default .container {
-  max-width: 1200px;
-}
-
-.user-profile-page.layout-compact .container {
-  max-width: 900px;
-}
-
-.user-profile-page.layout-spacious .container {
-  max-width: 1400px;
-}
-
-/* 个人资料卡片样式优化 */
-:deep(.el-card) {
-  border: none;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
-  border-radius: 12px;
-  overflow: hidden;
-  position: relative;
-  background: #fff;
-}
-
-:deep(.el-card__body) {
-  padding: 24px;
-}
-
-/* 主题色装饰条 */
-:deep(.el-card)::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 4px;
-  background: linear-gradient(90deg, var(--theme-color, #409EFF) 0%, rgba(var(--theme-color-rgb, 64, 158, 255), 0.6) 100%);
-  transition: background 0.3s ease;
-}
-
-.profile-header {
-  display: flex;
-  gap: 24px;
-  padding: 20px 0;
-  align-items: flex-start;
-}
-
-.profile-info {
-  flex: 1;
-}
-
-.profile-info h2 {
-  margin: 0 0 12px 0;
-  font-size: 28px;
-  font-weight: 600;
-  background: linear-gradient(135deg, var(--theme-color, #409EFF) 0%, rgba(var(--theme-color-rgb, 64, 158, 255), 0.8) 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  transition: all 0.3s ease;
-}
-
-.profile-details {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  margin: 12px 0 16px 0;
-  padding: 12px 0;
-  border-bottom: 1px solid #ebeef5;
-}
-
-.detail-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: #606266;
-  font-size: 14px;
-}
-
-.detail-item .el-icon {
-  color: #909399;
-  font-size: 16px;
-}
-
-.detail-item .age {
-  color: #909399;
-  font-size: 12px;
-}
-
-.profile-intro {
-  color: #606266;
-  margin-bottom: 16px;
-  line-height: 1.6;
-  font-size: 14px;
-  padding: 12px;
-  background: #f5f7fa;
-  border-radius: 6px;
-}
-
-.profile-stats {
-  display: flex;
-  gap: 32px;
-  margin-top: 16px;
-}
-
-.profile-stats span {
-  color: #606266;
-  font-size: 14px;
-  padding: 8px 16px;
-  background: rgba(var(--theme-color-rgb, 64, 158, 255), 0.08);
-  border-radius: 20px;
-  transition: all 0.3s ease;
-  font-weight: 500;
-}
-
-.profile-stats span:hover {
-  background: rgba(var(--theme-color-rgb, 64, 158, 255), 0.15);
-  transform: translateY(-2px);
-}
-
-.profile-tags {
-  margin-top: 20px;
-  padding-top: 20px;
-  border-top: 1px solid #ebeef5;
-}
-
-.profile-tags :deep(.el-tag) {
-  background: rgba(var(--theme-color-rgb, 64, 158, 255), 0.1);
-  border-color: rgba(var(--theme-color-rgb, 64, 158, 255), 0.3);
-  color: var(--theme-color, #409EFF);
-  font-weight: 500;
-  padding: 6px 12px;
-  transition: all 0.3s ease;
-}
-
-.profile-tags :deep(.el-tag):hover {
-  background: rgba(var(--theme-color-rgb, 64, 158, 255), 0.2);
-  transform: translateY(-2px);
-  box-shadow: 0 2px 8px rgba(var(--theme-color-rgb, 64, 158, 255), 0.2);
-}
-
-.user-posts,
-.user-favorites {
-  margin-top: 24px;
-}
-
-.content-tabs-card {
-  margin-top: 24px;
-}
-
-.tab-content {
-  padding: 20px 0;
-}
-
-.loading-container {
-  padding: 20px;
-}
-
-.empty-container {
-  padding: 60px 20px;
-  text-align: center;
-}
-
-.favorites-by-folder {
-  display: flex;
-  flex-direction: column;
-  gap: 32px;
-}
-
-.folder-section {
-  border-bottom: 1px solid #ebeef5;
+/* Hero Section */
+.profile-hero {
+  background: linear-gradient(to bottom, var(--primary-color-light), var(--bg-surface));
+  padding-top: 60px;
   padding-bottom: 24px;
+  border-bottom: 1px solid var(--border-color-light);
 }
 
-.folder-section:last-child {
-  border-bottom: none;
+.profile-header-content {
+  margin-top: 0;
+  padding: 0 20px;
 }
 
-.folder-header {
-  margin-bottom: 16px;
-}
-
-.folder-name {
-  font-size: 18px;
-  font-weight: 600;
-  color: #303133;
-  margin: 0 0 8px 0;
+.profile-main {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
+  gap: 24px;
+  margin-bottom: 32px;
 }
 
-.folder-name.clickable {
-  cursor: pointer;
+.profile-avatar {
+  border: 4px solid var(--bg-surface);
+  background-color: var(--bg-surface);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+  flex-shrink: 0;
+  transition: all 0.3s;
+}
+
+.profile-info-block {
+  flex: 1;
+  padding-bottom: 8px;
+}
+
+.nickname {
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0 0 8px 0;
   transition: color 0.3s;
 }
 
-.folder-name.clickable:hover {
-  color: var(--theme-color, #409EFF);
+/* Optional: Nickname hover effect with theme color */
+/* .nickname:hover {
+  color: var(--primary-color);
+} */
+
+.bio {
+  font-size: 14px;
+  color: var(--text-regular);
+  margin: 0 0 16px 0;
+  line-height: 1.5;
+  max-width: 600px;
+}
+
+.bio.placeholder {
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.profile-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 12px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.meta-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.profile-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.user-tag {
+  border-color: transparent;
+  background-color: var(--bg-body);
+}
+
+.profile-actions {
+  padding-bottom: 16px;
+}
+
+/* Stats Bar */
+.profile-stats-bar {
+  display: flex;
+  gap: 40px;
+  padding-left: 144px; /* Avatar width + gap */
+}
+
+.stat-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.stat-value {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.2;
+  transition: color 0.3s;
+}
+
+.stat-item:hover .stat-value {
+  color: var(--primary-color);
+}
+
+.stat-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 4px;
+}
+
+/* Main Content */
+.main-content {
+  margin-top: 24px;
+  padding: 0 20px;
+}
+
+.content-section {
+  background: transparent;
+}
+
+.profile-tabs :deep(.el-tabs__nav-wrap::after) {
+  height: 1px;
+  background-color: var(--border-color-light);
+}
+
+.profile-tabs :deep(.el-tabs__item) {
+  font-size: 16px;
+  height: 48px;
+  color: var(--text-secondary);
+}
+
+.profile-tabs :deep(.el-tabs__item.is-active) {
+  color: var(--primary-color);
+  font-weight: 600;
+}
+
+/* Favorites List */
+.favorites-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 0;
+}
+
+.tab-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 16px;
+  padding: 0 4px;
+}
+
+.folder-list-item {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 16px;
+  background: var(--bg-surface);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color-light);
+  cursor: pointer;
+  transition: all 0.3s;
+}
+
+.folder-list-item:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
+  border-color: var(--primary-color-light);
+}
+
+.folder-list-icon {
+  width: 60px;
+  height: 60px;
+  background-color: var(--bg-body);
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  color: var(--primary-color);
+  flex-shrink: 0;
+}
+
+.folder-list-info {
+  flex: 1;
+  min-width: 0; /* Prevent text overflow issues */
+}
+
+.folder-list-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.folder-name {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.default-icon {
+  font-size: 14px;
+  color: var(--text-secondary);
 }
 
 .folder-count {
-  font-size: 14px;
-  font-weight: normal;
-  color: #909399;
-  margin-left: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background-color: var(--bg-body);
+  padding: 2px 8px;
+  border-radius: 10px;
 }
 
-.folder-description {
-  font-size: 14px;
-  color: #606266;
+.folder-desc {
+  font-size: 13px;
+  color: var(--text-secondary);
   margin: 0;
-  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.user-posts h3,
-.user-favorites h3 {
-  margin-bottom: 20px;
-  font-size: 20px;
-  font-weight: 600;
-  color: #303133;
-  position: relative;
-  padding-left: 12px;
+.folder-list-actions {
+  opacity: 0;
+  transition: opacity 0.3s;
 }
 
-.user-posts h3::before,
-.user-favorites h3::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 4px;
-  height: 20px;
-  background: linear-gradient(135deg, var(--theme-color, #409EFF) 0%, rgba(var(--theme-color-rgb, 64, 158, 255), 0.6) 100%);
-  border-radius: 2px;
-  transition: all 0.3s ease;
+.folder-list-item:hover .folder-list-actions {
+  opacity: 1;
 }
 
-/* 作品卡片样式优化 */
-.user-posts :deep(.el-card) {
-  margin-bottom: 16px;
-  transition: all 0.3s ease;
+/* Old Grid Styles (kept for reference or fallback if needed, but commented out) */
+/* .favorites-grid {
+  display: grid;
+  gap: 20px;
+  padding: 20px 0;
+  grid-template-columns: repeat(4, 1fr);
 }
 
-.user-posts :deep(.el-card):hover {
-  transform: translateY(-4px);
-  box-shadow: 0 4px 20px rgba(var(--theme-color-rgb, 64, 158, 255), 0.15);
+.folder-card {
+  ...
+} */
+
+.container {
+  max-width: 1000px;
+  margin: 0 auto;
 }
 
-.user-posts :deep(.el-card)::before {
-  height: 3px;
+/* Layout Styles - Compact */
+/* .layout-compact .cover-image {
+  height: 160px;
+} */
+
+.layout-compact .profile-header-content {
+  margin-top: 0;
 }
 
-/* 根据布局调整间距 */
-.user-profile-page.layout-compact .profile-header {
-  gap: 16px;
-  padding: 16px 0;
+.layout-compact .profile-avatar {
+  width: 100px;
+  height: 100px;
+  border-width: 3px;
 }
 
-.user-profile-page.layout-compact .profile-info h2 {
+.layout-compact .nickname {
   font-size: 24px;
 }
 
-.user-profile-page.layout-spacious .profile-header {
+.layout-compact .profile-info-block {
+  padding-bottom: 0;
+}
+
+.layout-compact .profile-main {
+  margin-bottom: 20px;
+  gap: 20px;
+}
+
+/* Layout Styles - Spacious */
+/* .layout-spacious .cover-image {
+  height: 320px;
+} */
+
+.layout-spacious .profile-header-content {
+  margin-top: 0;
+  max-width: 1200px;
+}
+
+.layout-spacious .profile-avatar {
+  width: 160px;
+  height: 160px;
+  border-width: 5px;
+}
+
+.layout-spacious .nickname {
+  font-size: 36px;
+  margin-bottom: 12px;
+}
+
+.layout-spacious .profile-main {
+  margin-bottom: 48px;
   gap: 32px;
-  padding: 24px 0;
 }
 
-.user-profile-page.layout-spacious .profile-info h2 {
-  font-size: 32px;
+.layout-spacious .profile-stats-bar {
+  padding-left: 192px; /* 160 + 32 */
+  gap: 60px;
 }
 
-.user-profile-page.layout-compact .container {
-  padding: 0 16px;
+.layout-spacious .stat-value {
+  font-size: 28px;
 }
 
-.user-profile-page.layout-spacious .container {
-  padding: 0 24px;
+/* Common Layout Adjustments */
+.layout-compact .favorites-grid {
+  gap: 16px;
+  grid-template-columns: repeat(5, 1fr); /* 紧凑布局5列 */
 }
 
-/* 头像样式优化 */
-.profile-header :deep(.el-avatar) {
-  border: 3px solid rgba(var(--theme-color-rgb, 64, 158, 255), 0.2);
-  box-shadow: 0 4px 12px rgba(var(--theme-color-rgb, 64, 158, 255), 0.15);
-  transition: all 0.3s ease;
+.layout-spacious .favorites-grid {
+  gap: 32px;
+  grid-template-columns: repeat(3, 1fr); /* 宽松布局3列 */
 }
 
-.profile-header :deep(.el-avatar):hover {
-  border-color: var(--theme-color, #409EFF);
-  transform: scale(1.05);
-  box-shadow: 0 6px 16px rgba(var(--theme-color-rgb, 64, 158, 255), 0.25);
+.favorites-grid {
+  display: grid;
+  gap: 20px;
+  padding: 20px 0;
+  grid-template-columns: repeat(4, 1fr); /* 默认布局4列 */
 }
 </style>

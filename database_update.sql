@@ -24,3 +24,6 @@ CREATE TABLE IF NOT EXISTS `report` (
   KEY `idx_target` (`target_type`,`target_id`),
   KEY `idx_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='举报表';
+
+-- 4. Add homepage_config to user table
+ALTER TABLE `user` ADD COLUMN `homepage_config` TEXT DEFAULT NULL COMMENT '个人主页配置';

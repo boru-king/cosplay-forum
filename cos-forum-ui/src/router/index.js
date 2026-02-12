@@ -62,12 +62,6 @@ const routes = [
     meta: { title: '收藏夹详情', requiresAuth: true }
   },
   {
-    path: '/topics',
-    name: 'Topics',
-    component: () => import('@/views/Topics.vue'),
-    meta: { title: '话题讨论区' }
-  },
-  {
     path: '/admin',
     name: 'AdminDashboard',
     component: () => import('@/views/AdminDashboard.vue'),
