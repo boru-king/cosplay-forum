@@ -20,6 +20,7 @@ public class PostResponse {
     private String authorAvatar;
     private String title;
     private String content;
+    private String section;
     private List<String> images;
     private List<String> tags;
     private Integer watermarkFlag;

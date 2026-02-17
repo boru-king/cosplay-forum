@@ -13,7 +13,7 @@
             class="service-menu"
             @select="handleMenuSelect"
           >
-            <el-menu-item index="/appeals">
+            <el-menu-item index="/appeals/my">
               <el-icon><List /></el-icon>
               <span>我的申诉</span>
             </el-menu-item>
@@ -165,7 +165,7 @@
                 <el-button type="primary" @click="handleSubmit" :loading="loading" size="large" class="submit-btn">
                   提交申诉
                 </el-button>
-                <el-button @click="$router.push('/appeals')" size="large">取消</el-button>
+                <el-button @click="$router.push('/appeals/my')" size="large">取消</el-button>
               </el-form-item>
             </el-form>
           </div>
@@ -272,7 +272,7 @@ const handleSubmit = async () => {
   try {
     await appealApi.createAppeal(form)
     ElMessage.success('申诉提交成功')
-    router.push('/appeals')
+    router.push('/appeals/my')
   } catch (error) {
     console.error('提交申诉失败:', error)
     ElMessage.error(error.response?.data?.message || '提交申诉失败')

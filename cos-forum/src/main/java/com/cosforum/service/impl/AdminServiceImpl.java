@@ -253,6 +253,7 @@ public class AdminServiceImpl implements AdminService {
                     .id(post.getId())
                     .title(post.getTitle())
                     .content(post.getContent())
+                    .section(post.getSection())
                     .authorId(post.getAuthorId())
                     .authorName(author != null ? author.getUsername() : null)
                     .authorNickname(author != null ? author.getNickname() : null)

@@ -13,7 +13,7 @@
             class="service-menu"
             @select="handleMenuSelect"
           >
-            <el-menu-item index="/appeals">
+            <el-menu-item index="/appeals/my">
               <el-icon><List /></el-icon>
               <span>我的申诉</span>
             </el-menu-item>
@@ -126,7 +126,7 @@ import dayjs from 'dayjs'
 
 const router = useRouter()
 const route = useRoute()
-const activeMenu = ref('/appeals')
+const activeMenu = ref('/appeals/my')
 
 const appeals = ref([])
 const loading = ref(false)

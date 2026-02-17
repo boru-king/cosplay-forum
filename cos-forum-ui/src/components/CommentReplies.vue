@@ -78,24 +78,6 @@
               </el-button>
             </div>
           </div>
-
-          <!-- 递归显示更深层的回复 -->
-          <CommentReplies
-            v-if="reply.replies && reply.replies.length > 0"
-            :replies="reply.replies"
-            :reply-to="replyTo"
-            :reply-content="replyContent"
-            :mentioned-users="mentionedUsers"
-            :post-author-id="postAuthorId"
-            :loading="loading"
-            @reply="$emit('reply', $event)"
-            @submit-reply="$emit('submit-reply', $event)"
-            @cancel-reply="$emit('cancel-reply')"
-            @delete="$emit('delete', $event)"
-            @like="$emit('like', $event)"
-            @report="$emit('report', $event)"
-            @update:reply-content="$emit('update:reply-content', $event)"
-          />
         </div>
       </div>
     </div>

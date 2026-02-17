@@ -253,6 +253,35 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
     }
 
     @Override
+    public void changePassword(String username, ChangePasswordRequest request) {
+        User user = this.getOne(new LambdaQueryWrapper<User>().eq(User::getUsername, username));
+        if (user == null) {
+            throw new BusinessException(ErrorCode.ACCOUNT_NOT_FOUND);
+        }
+
+        if (!passwordEncoder.matches(request.getOldPassword(), user.getPasswordHash())) {
+            throw new BusinessException(ErrorCode.PASSWORD_INCORRECT);
+        }
+
+        if (passwordEncoder.matches(request.getNewPassword(), user.getPasswordHash())) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "New password cannot be the same as old password");
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        this.updateById(user);
+    }
+
+    @Override
+    public void resetPassword(String email, String newPassword) {
+        User user = this.getOne(new LambdaQueryWrapper<User>().eq(User::getEmail, email));
+        if (user == null) {
+            throw new BusinessException(ErrorCode.ACCOUNT_NOT_FOUND);
+        }
+        user.setPasswordHash(passwordEncoder.encode(newPassword));
+        this.updateById(user);
+    }
+
+    @Override
     public UserHomePageResponse getUserHomePage(Long userId) {
         User user = this.getById(userId);
         if (user == null) {

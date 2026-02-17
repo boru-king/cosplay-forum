@@ -34,7 +34,7 @@
           
           <div class="form-actions">
             <el-checkbox v-model="rememberMe">记住我</el-checkbox>
-            <el-link type="primary" :underline="false">忘记密码？</el-link>
+            <el-link type="primary" :underline="false" @click="handleForgotPassword">忘记密码？</el-link>
           </div>
 
           <el-form-item>
@@ -62,6 +62,62 @@
       <div class="login-footer">
         <p>&copy; 2026 Cosplay Forum. All rights reserved.</p>
       </div>
+
+      <!-- 忘记密码对话框 -->
+      <el-dialog
+        v-model="forgotPasswordVisible"
+        title="重置密码"
+        width="400px"
+        append-to-body
+        :close-on-click-modal="false"
+      >
+        <el-form
+          ref="forgotPasswordFormRef"
+          :model="forgotPasswordForm"
+          :rules="forgotPasswordRules"
+          label-position="top"
+        >
+          <el-form-item label="邮箱地址" prop="email">
+            <el-input v-model="forgotPasswordForm.email" placeholder="请输入注册邮箱">
+              <template #append>
+                <el-button 
+                  :disabled="countdown > 0" 
+                  @click="handleSendCode"
+                >
+                  {{ countdown > 0 ? `${countdown}s` : '获取验证码' }}
+                </el-button>
+              </template>
+            </el-input>
+          </el-form-item>
+          <el-form-item label="验证码" prop="code">
+            <el-input v-model="forgotPasswordForm.code" placeholder="请输入6位验证码" />
+          </el-form-item>
+          <el-form-item label="新密码" prop="newPassword">
+            <el-input 
+              v-model="forgotPasswordForm.newPassword" 
+              type="password" 
+              placeholder="请输入新密码" 
+              show-password 
+            />
+          </el-form-item>
+          <el-form-item label="确认新密码" prop="confirmPassword">
+            <el-input 
+              v-model="forgotPasswordForm.confirmPassword" 
+              type="password" 
+              placeholder="请再次输入新密码" 
+              show-password 
+            />
+          </el-form-item>
+        </el-form>
+        <template #footer>
+          <span class="dialog-footer">
+            <el-button @click="forgotPasswordVisible = false">取消</el-button>
+            <el-button type="primary" @click="handleResetPassword" :loading="resetLoading">
+              确认重置
+            </el-button>
+          </span>
+        </template>
+      </el-dialog>
     </div>
   </div>
 </template>
@@ -113,6 +169,111 @@ const handleLogin = async () => {
     }
   } finally {
     loading.value = false
+  }
+}
+
+// 忘记密码逻辑
+const forgotPasswordVisible = ref(false)
+const forgotPasswordFormRef = ref()
+const resetLoading = ref(false)
+const countdown = ref(0)
+const timer = ref(null)
+
+const forgotPasswordForm = reactive({
+  email: '',
+  code: '',
+  newPassword: '',
+  confirmPassword: ''
+})
+
+const validatePass2 = (rule, value, callback) => {
+  if (value === '') {
+    callback(new Error('请再次输入密码'))
+  } else if (value !== forgotPasswordForm.newPassword) {
+    callback(new Error('两次输入密码不一致!'))
+  } else {
+    callback()
+  }
+}
+
+const forgotPasswordRules = {
+  email: [
+    { required: true, message: '请输入邮箱地址', trigger: 'blur' },
+    { type: 'email', message: '请输入正确的邮箱地址', trigger: ['blur', 'change'] }
+  ],
+  code: [
+    { required: true, message: '请输入验证码', trigger: 'blur' },
+    { len: 6, message: '验证码长度为6位', trigger: 'blur' }
+  ],
+  newPassword: [
+    { required: true, message: '请输入新密码', trigger: 'blur' },
+    { min: 6, max: 20, message: '长度在 6 到 20 个字符', trigger: 'blur' }
+  ],
+  confirmPassword: [
+    { required: true, validator: validatePass2, trigger: 'blur' }
+  ]
+}
+
+const handleForgotPassword = () => {
+  forgotPasswordVisible.value = true
+  forgotPasswordForm.email = ''
+  forgotPasswordForm.code = ''
+  forgotPasswordForm.newPassword = ''
+  forgotPasswordForm.confirmPassword = ''
+  countdown.value = 0
+  if (timer.value) {
+    clearInterval(timer.value)
+    timer.value = null
+  }
+}
+
+const handleSendCode = async () => {
+  if (!forgotPasswordForm.email) {
+    ElMessage.warning('请先输入邮箱地址')
+    return
+  }
+  // 验证邮箱格式
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+  if (!emailRegex.test(forgotPasswordForm.email)) {
+    ElMessage.warning('请输入正确的邮箱地址')
+    return
+  }
+
+  try {
+    await userStore.sendResetCode(forgotPasswordForm.email)
+    ElMessage.success('验证码已发送，请注意查收')
+    countdown.value = 60
+    timer.value = setInterval(() => {
+      countdown.value--
+      if (countdown.value <= 0) {
+        clearInterval(timer.value)
+        timer.value = null
+      }
+    }, 1000)
+  } catch (error) {
+    console.error('发送验证码失败:', error)
+    ElMessage.error(error.response?.data?.message || '发送验证码失败')
+  }
+}
+
+const handleResetPassword = async () => {
+  if (!forgotPasswordFormRef.value) return
+  await forgotPasswordFormRef.value.validate()
+  
+  resetLoading.value = true
+  try {
+    await userStore.resetPassword({
+      email: forgotPasswordForm.email,
+      code: forgotPasswordForm.code,
+      newPassword: forgotPasswordForm.newPassword
+    })
+    ElMessage.success('密码重置成功，请使用新密码登录')
+    forgotPasswordVisible.value = false
+  } catch (error) {
+    console.error('重置密码失败:', error)
+    ElMessage.error(error.response?.data?.message || '重置密码失败')
+  } finally {
+    resetLoading.value = false
   }
 }
 </script>

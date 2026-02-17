@@ -92,6 +92,16 @@
                     查看详情 <el-icon><Right /></el-icon>
                   </el-button>
                   
+                  <el-button
+                    v-if="notify.refId && notify.type === 'follow'"
+                    type="primary"
+                    link
+                    size="small"
+                    @click.stop="viewUser(notify.refId)"
+                  >
+                    查看用户 <el-icon><Right /></el-icon>
+                  </el-button>
+                  
                   <template v-if="canAppeal(notify)">
                     <el-button
                       v-if="notify.appealStatus === null || notify.appealStatus === undefined"
@@ -145,7 +155,7 @@ import { ElMessage } from 'element-plus'
 import { 
   Bell, Message, Menu, Check, Right, 
   ChatDotRound, Star, Warning, InfoFilled, 
-  Document, CircleCheckFilled, CircleCloseFilled
+  Document, CircleCheckFilled, CircleCloseFilled, User
 } from '@element-plus/icons-vue'
 import { notifyApi } from '@/api/notify'
 import Header from '@/components/Header.vue'
@@ -245,12 +255,16 @@ const viewPost = (postId) => {
   router.push(`/posts/${postId}`)
 }
 
+const viewUser = (userId) => {
+  router.push(`/user/${userId}`)
+}
+
 const canAppeal = (notify) => {
   return ['post_audit_reject', 'post_take_down', 'post_delete', 'user_warn', 'user_mute', 'user_ban'].includes(notify.type)
 }
 
 const hasActions = (notify) => {
-  return (notify.refId && ['post_audit_pass', 'post_audit_reject', 'comment', 'reply', 'like_post', 'like_comment'].includes(notify.type)) || canAppeal(notify)
+  return (notify.refId && ['post_audit_pass', 'post_audit_reject', 'comment', 'reply', 'like_post', 'like_comment', 'follow'].includes(notify.type)) || canAppeal(notify)
 }
 
 const handleAppeal = (notify) => {
@@ -310,6 +324,7 @@ const getNotifyIcon = (type) => {
   if (type.includes('audit_reject') || type.includes('delete') || type.includes('take_down')) return CircleCloseFilled
   if (type.includes('warn') || type.includes('mute') || type.includes('ban')) return Warning
   if (type.includes('system')) return InfoFilled
+  if (type.includes('follow')) return User
   return Bell
 }
 
@@ -319,7 +334,7 @@ const getNotifyTypeClass = (type) => {
   if (type.includes('audit_reject') || type.includes('delete') || type.includes('take_down') || type.includes('ban')) return 'type-danger'
   if (type.includes('warn') || type.includes('mute')) return 'type-warning'
   if (type.includes('like') || type.includes('collect')) return 'type-star'
-  if (type.includes('comment') || type.includes('reply')) return 'type-info'
+  if (type.includes('comment') || type.includes('reply') || type.includes('follow')) return 'type-info'
   return 'type-default'
 }
 

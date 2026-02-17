@@ -2,21 +2,7 @@
   <div class="home">
     <Header />
     
-    <!-- 顶部 Banner 区域 -->
-    <div class="banner-section">
-      <div class="container">
-        <el-carousel :interval="5000" type="card" height="200px">
-          <el-carousel-item v-for="item in banners" :key="item.id">
-            <div class="banner-item" :style="{ backgroundImage: `url(${item.image})` }">
-              <div class="banner-content">
-                <h3>{{ item.title }}</h3>
-                <p>{{ item.subtitle }}</p>
-              </div>
-            </div>
-          </el-carousel-item>
-        </el-carousel>
-      </div>
-    </div>
+    <!-- 顶部 Banner 区域已移除 -->
 
     <div class="container main-container">
       <el-row :gutter="20">
@@ -49,6 +35,11 @@
                 <el-tab-pane label="闲聊" name="其他">
                   <template #label>
                     <span class="tab-label"><el-icon><ChatDotSquare /></el-icon> 闲聊</span>
+                  </template>
+                </el-tab-pane>
+                <el-tab-pane label="关注" name="follow">
+                  <template #label>
+                    <span class="tab-label"><el-icon><User /></el-icon> 关注</span>
                   </template>
                 </el-tab-pane>
               </el-tabs>
@@ -85,7 +76,6 @@
               <PostList 
                 :key="listKey"  
                 :query-params="queryParams" 
-                :preview-limit="20" 
                 layout="feed" 
               />
             </div>
@@ -111,16 +101,16 @@
                   </div>
                 </div>
                 <div class="user-stats-row">
-                  <div class="stat-item">
-                    <div class="num">0</div>
+                  <div class="stat-item" @click="router.push(`/user/${userStore.userInfo.id}?tab=posts`)">
+                    <div class="num">{{ userStats.postCount }}</div>
                     <div class="label">作品</div>
                   </div>
-                  <div class="stat-item">
-                    <div class="num">0</div>
+                  <div class="stat-item clickable" @click="showUserList('following')">
+                    <div class="num">{{ userStats.followingCount }}</div>
                     <div class="label">关注</div>
                   </div>
-                  <div class="stat-item">
-                    <div class="num">0</div>
+                  <div class="stat-item clickable" @click="showUserList('followers')">
+                    <div class="num">{{ userStats.followerCount }}</div>
                     <div class="label">粉丝</div>
                   </div>
                 </div>
@@ -222,18 +212,26 @@
         </el-col>
       </el-row>
     </div>
+
+    <UserListDialog
+      v-model="userListDialogVisible"
+      :type="userListType"
+      :user-id="userStore.userInfo?.id"
+    />
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, onUnmounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import Header from '@/components/Header.vue'
 import PostList from '@/components/PostList.vue'
 import TagCloud from '@/components/TagCloud.vue'
-import { postApi } from '@/api/post'
+import UserListDialog from '@/components/UserListDialog.vue'
+
 import { notifyApi } from '@/api/notify'
+import { followApi } from '@/api/follow'
 import { 
   Compass, CollectionTag, MagicStick, Brush, Ticket, 
   ChatDotSquare, EditPen, Bell, User, Star, Setting,
@@ -246,6 +244,40 @@ const userStore = useUserStore()
 
 const unreadCount = ref(0)
 let unreadCountTimer = null
+
+// 用户统计数据
+const userStats = ref({
+  postCount: 0,
+  followerCount: 0,
+  followingCount: 0
+})
+
+// 用户列表弹窗
+const userListDialogVisible = ref(false)
+const userListType = ref('followers') // followers or following
+
+const loadUserStats = async () => {
+  if (!userStore.token || !userStore.userInfo?.id) return
+  try {
+    // 获取关注/粉丝数
+    const followStats = await followApi.getFollowStats(userStore.userInfo.id)
+    userStats.value.followerCount = followStats.followerCount || 0
+    userStats.value.followingCount = followStats.followingCount || 0
+    
+    // 获取作品数 (可以复用 getFollowStats 里的接口，或者单独获取用户信息)
+    // 这里由于 followApi 只返回关注相关，我们需要确保 userInfo 里有 postCount
+    // 或者重新获取一次用户信息
+    userStats.value.postCount = userStore.userInfo.postCount || 0
+  } catch (error) {
+    console.error('加载用户统计数据失败:', error)
+  }
+}
+
+const showUserList = (type) => {
+  if (!userStore.token) return
+  userListType.value = type
+  userListDialogVisible.value = true
+}
 
 const loadUnreadCount = async () => {
   if (!userStore.token) return
@@ -265,10 +297,12 @@ const handleLogout = () => {
 watch(() => userStore.token, (newToken) => {
   if (newToken) {
     loadUnreadCount()
+    loadUserStats()
     if (unreadCountTimer) clearInterval(unreadCountTimer)
     unreadCountTimer = setInterval(loadUnreadCount, 30000)
   } else {
     unreadCount.value = 0
+    userStats.value = { postCount: 0, followerCount: 0, followingCount: 0 }
     if (unreadCountTimer) {
       clearInterval(unreadCountTimer)
       unreadCountTimer = null
@@ -282,38 +316,7 @@ onUnmounted(() => {
   }
 })
 
-// Banner 数据
-const banners = ref([])
 
-const loadBanners = async () => {
-  try {
-    const res = await postApi.getFeaturedPosts(null, 1, 5)
-    const posts = res.rows || res
-    if (posts && posts.length > 0) {
-      banners.value = posts.map(post => ({
-        id: post.id,
-        title: post.title,
-        subtitle: post.content?.substring(0, 30) + '...',
-        image: post.coverImage || 'https://placeholder.co/800x400/409EFF/FFFFFF?text=Cosplay+Forum'
-      }))
-    } else {
-      // Fallback if no featured posts
-      banners.value = [
-        { id: 1, title: '欢迎来到 Cosplay 论坛', subtitle: '分享你的 Cosplay 作品', image: 'https://placeholder.co/800x400/409EFF/FFFFFF?text=Welcome' }
-      ]
-    }
-  } catch (error) {
-    console.error('Failed to load banners:', error)
-    // Fallback on error
-    banners.value = [
-      { id: 1, title: '欢迎来到 Cosplay 论坛', subtitle: '分享你的 Cosplay 作品', image: 'https://placeholder.co/800x400/409EFF/FFFFFF?text=Welcome' }
-    ]
-  }
-}
-
-onMounted(() => {
-  loadBanners()
-})
 
 // 状态管理
 const activeTab = ref('all')
@@ -324,7 +327,7 @@ const listKey = ref(0) // 用于强制刷新列表
 const queryParams = computed(() => {
   const params = {
     sortBy: sortBy.value,
-    pageSize: 10,
+    pageSize: 20,
     keyword: route.query.keyword
   }
   
@@ -332,7 +335,9 @@ const queryParams = computed(() => {
     params.tags = [route.query.tag]
   }
   
-  if (activeTab.value !== 'all') {
+  if (activeTab.value === 'follow') {
+    params.onlyFollowed = true
+  } else if (activeTab.value !== 'all') {
     params.section = activeTab.value
   }
   
@@ -372,53 +377,7 @@ const clearTag = () => {
   background-color: var(--bg-body);
 }
 
-/* Banner 样式 */
-.banner-section {
-  background: linear-gradient(to bottom, #fff, var(--bg-body));
-  padding: 20px 0;
-  margin-bottom: 10px;
-}
 
-.banner-item {
-  height: 100%;
-  background-size: cover;
-  background-position: center;
-  border-radius: var(--radius-lg);
-  position: relative;
-  display: flex;
-  align-items: flex-end;
-  overflow: hidden;
-}
-
-.banner-item::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: linear-gradient(to top, rgba(0,0,0,0.7), transparent);
-}
-
-.banner-content {
-  position: relative;
-  z-index: 1;
-  padding: 24px;
-  color: #fff;
-}
-
-.banner-content h3 {
-  margin: 0 0 8px 0;
-  font-size: 24px;
-  font-weight: 700;
-  text-shadow: 0 2px 4px rgba(0,0,0,0.3);
-}
-
-.banner-content p {
-  margin: 0;
-  font-size: 14px;
-  opacity: 0.9;
-}
 
 .main-container {
   padding-bottom: 40px;
@@ -556,6 +515,13 @@ const clearTag = () => {
 
 .stat-item {
   text-align: center;
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+
+.stat-item:hover .num,
+.stat-item:hover .label {
+  color: var(--primary-color);
 }
 
 .stat-item .num {

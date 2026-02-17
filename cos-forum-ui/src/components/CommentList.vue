@@ -323,13 +323,36 @@ const loadComments = async () => {
       page: currentPage.value,
       pageSize: pageSize.value
     })
-    comments.value = result.records || []
+    
+    const rawComments = result.records || []
+    
+    // 拍平每个评论的回复
+    rawComments.forEach(comment => {
+      if (comment.replies && comment.replies.length > 0) {
+        comment.replies = flattenReplies(comment.replies)
+      }
+    })
+    
+    comments.value = rawComments
     total.value = result.total || 0
   } catch (error) {
     console.error('加载评论失败:', error)
   } finally {
     loading.value = false
   }
+}
+
+// 递归拍平回复列表
+const flattenReplies = (replies) => {
+  let result = []
+  replies.forEach(reply => {
+    result.push(reply)
+    if (reply.replies && reply.replies.length > 0) {
+      result = result.concat(flattenReplies(reply.replies))
+      reply.replies = [] // 清空已处理的子回复，避免重复渲染（虽然组件已修改不递归，但保持数据干净）
+    }
+  })
+  return result
 }
 
 const handleSubmit = async () => {

@@ -47,6 +47,7 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
     private final ImageWatermarkUtil imageWatermarkUtil;
     private final PunishMapper punishMapper;
     private final RoleService roleService;
+    private final UserFollowMapper userFollowMapper;
 
     @org.springframework.beans.factory.annotation.Value("${file.upload.path:./uploads}")
     private String uploadPath;
@@ -57,7 +58,8 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
                           TopicPostMapper topicPostMapper, CommentMapper commentMapper,
                           PostMapper postMapper, ObjectMapper objectMapper,
                           SensitiveWordFilter sensitiveWordFilter, ImageWatermarkUtil imageWatermarkUtil,
-                          PunishMapper punishMapper, RoleService roleService) {
+                          PunishMapper punishMapper, RoleService roleService,
+                          UserFollowMapper userFollowMapper) {
         this.userMapper = userMapper;
         this.tagService = tagService;
         this.tagMapper = tagMapper;
@@ -73,6 +75,7 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
         this.imageWatermarkUtil = imageWatermarkUtil;
         this.punishMapper = punishMapper;
         this.roleService = roleService;
+        this.userFollowMapper = userFollowMapper;
     }
 
     @Override
@@ -425,6 +428,29 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
             }
         }
 
+        // 关注筛选
+        if (Boolean.TRUE.equals(request.getOnlyFollowed())) {
+            if (currentUserId == null) {
+                // 未登录用户无法查看关注列表
+                wrapper.eq(Post::getId, -1);
+            } else {
+                // 查询关注的用户ID列表
+                List<UserFollow> follows = userFollowMapper.selectList(
+                        new LambdaQueryWrapper<UserFollow>()
+                                .select(UserFollow::getFollowedId)
+                                .eq(UserFollow::getFollowerId, currentUserId));
+                
+                if (follows.isEmpty()) {
+                    wrapper.eq(Post::getId, -1);
+                } else {
+                    List<Long> followedIds = follows.stream()
+                            .map(UserFollow::getFollowedId)
+                            .collect(Collectors.toList());
+                    wrapper.in(Post::getAuthorId, followedIds);
+                }
+            }
+        }
+
         // 作者筛选
         if (request.getAuthorId() != null) {
             wrapper.eq(Post::getAuthorId, request.getAuthorId());
@@ -673,6 +699,7 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
                 .authorAvatar(author.getAvatar())
                 .title(post.getTitle())
                 .content(post.getContent())
+                .section(post.getSection())
                 .watermarkFlag(post.getWatermarkFlag())
                 .isPinned(post.getIsPinned())
                 .isFeatured(post.getIsFeatured())

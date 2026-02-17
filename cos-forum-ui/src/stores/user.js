@@ -47,6 +47,18 @@ export const useUserStore = defineStore('user', () => {
     return profile
   }
 
+  const changePassword = async (data) => {
+    return await request.post('/auth/password', data)
+  }
+
+  const sendResetCode = async (email) => {
+    return await request.post('/auth/send-code', null, { params: { email } })
+  }
+
+  const resetPassword = async (data) => {
+    return await request.post('/auth/reset-password', data)
+  }
+
   return {
     token,
     userInfo,
@@ -54,7 +66,10 @@ export const useUserStore = defineStore('user', () => {
     register,
     logout,
     getProfile,
-    updateProfile
+    updateProfile,
+    changePassword,
+    sendResetCode,
+    resetPassword
   }
 })
 

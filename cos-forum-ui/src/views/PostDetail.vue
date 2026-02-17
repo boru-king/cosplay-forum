@@ -221,21 +221,34 @@
                 </div>
               </div>
               <div class="author-stats">
-                <div class="stat-box">
-                  <div class="stat-value">--</div>
+                <div class="stat-box" @click="goToUserProfile">
+                  <div class="stat-value">{{ authorStats.postCount }}</div>
                   <div class="stat-label">作品</div>
                 </div>
                 <div class="stat-box">
-                  <div class="stat-value">--</div>
+                  <div class="stat-value">{{ authorStats.followerCount }}</div>
                   <div class="stat-label">粉丝</div>
                 </div>
                 <div class="stat-box">
-                  <div class="stat-value">--</div>
+                  <div class="stat-value">{{ authorStats.likeCount }}</div>
                   <div class="stat-label">获赞</div>
                 </div>
               </div>
               <div class="author-actions">
-                <el-button type="primary" block round @click="goToUserProfile">访问主页</el-button>
+                <el-button 
+                  v-if="!isOwnPost"
+                  :type="isFollowing ? 'default' : 'primary'" 
+                  block 
+                  round 
+                  @click="handleFollow"
+                  :loading="followLoading"
+                  class="mb-2"
+                >
+                  <el-icon v-if="!isFollowing" class="mr-1"><Plus /></el-icon>
+                  <el-icon v-else class="mr-1"><Check /></el-icon>
+                  {{ isFollowing ? '已关注' : '关注' }}
+                </el-button>
+                <el-button :type="isOwnPost ? 'primary' : 'default'" block round @click="goToUserProfile">访问主页</el-button>
               </div>
             </el-card>
 
@@ -389,11 +402,13 @@ import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { postApi } from '@/api/post'
 import { createReport } from '@/api/report'
+import { followApi } from '@/api/follow'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { View, Star, ChatDotRound, Plus, Delete, Top, Warning, ArrowDown } from '@element-plus/icons-vue'
+import { View, Star, ChatDotRound, Plus, Delete, Top, Warning, ArrowDown, Check } from '@element-plus/icons-vue'
 import ThumbUp from '@/components/ThumbUp.vue'
 import Header from '@/components/Header.vue'
 import CommentList from '@/components/CommentList.vue'
+import UserListDialog from '@/components/UserListDialog.vue'
 import request from '@/utils/request'
 
 const route = useRoute()
@@ -401,6 +416,21 @@ const router = useRouter()
 const userStore = useUserStore()
 const post = ref(null)
 const hotPosts = ref([])
+
+// 作者统计数据
+const authorStats = ref({
+  postCount: 0,
+  followerCount: 0,
+  likeCount: 0
+})
+
+// 关注状态
+const isFollowing = ref(false)
+const followLoading = ref(false)
+
+// 用户列表弹窗
+const userListDialogVisible = ref(false)
+const userListType = ref('followers')
 
 // 判断是否是自己的作品
 const isOwnPost = computed(() => {
@@ -504,9 +534,68 @@ const loadPost = async () => {
   try {
     const postId = route.params.id
     post.value = await postApi.getPostById(postId)
+    
+    // 加载作者统计数据
+    if (post.value && post.value.authorId) {
+      loadAuthorStats(post.value.authorId)
+    }
   } catch (error) {
     ElMessage.error('加载作品失败')
     console.error(error)
+  }
+}
+
+const loadAuthorStats = async (authorId) => {
+  try {
+    // 获取关注/粉丝数
+    const followStats = await followApi.getFollowStats(authorId)
+    authorStats.value.followerCount = followStats.followerCount || 0
+    
+    // 检查关注状态
+    if (userStore.token && userStore.userInfo?.id !== authorId) {
+      const status = await followApi.isFollowing(authorId)
+      isFollowing.value = status
+    }
+    
+    // 获取作者的其他信息（作品数、获赞数等），这里假设 post.value.authorInfo 里有或者需要额外接口
+    // 如果后端 PostResponse 里没有 authorInfo，可能需要单独请求用户详情
+    // 暂时用 postApi 或者 userApi 获取
+    const userRes = await request.get(`/auth/user/${authorId}`)
+    authorStats.value.postCount = userRes.postCount || 0
+    authorStats.value.likeCount = userRes.likeCount || 0
+    
+  } catch (error) {
+    console.error('加载作者信息失败:', error)
+  }
+}
+
+const handleFollow = async () => {
+  if (!userStore.token) {
+    ElMessage.warning('请先登录')
+    router.push('/login')
+    return
+  }
+  
+  if (!post.value?.authorId) return
+  
+  followLoading.value = true
+  try {
+    if (isFollowing.value) {
+      await followApi.unfollow(post.value.authorId)
+      isFollowing.value = false
+      authorStats.value.followerCount = Math.max(0, authorStats.value.followerCount - 1)
+      ElMessage.success('已取消关注')
+    } else {
+      await followApi.follow(post.value.authorId)
+      isFollowing.value = true
+      authorStats.value.followerCount++
+      ElMessage.success('关注成功')
+    }
+  } catch (error) {
+    console.error('操作失败:', error)
+    ElMessage.error(error.message || '操作失败')
+  } finally {
+    followLoading.value = false
   }
 }
 
@@ -1223,6 +1312,13 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+
+.stat-box:hover .stat-value,
+.stat-box:hover .stat-label {
+  color: var(--primary-color);
 }
 
 .stat-value {
@@ -1234,6 +1330,10 @@ onMounted(async () => {
 .stat-label {
   font-size: 12px;
   color: var(--text-secondary);
+}
+
+.mb-2 {
+  margin-bottom: 8px;
 }
 
 /* Dialog Customization */

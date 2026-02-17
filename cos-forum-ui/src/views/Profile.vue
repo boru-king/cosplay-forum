@@ -157,6 +157,18 @@
                   </el-form-item>
                   
                   <el-divider />
+                  
+                  <div class="security-section">
+                    <div class="section-title">安全设置</div>
+                    <div class="security-item">
+                      <div class="security-info">
+                        <span class="label">登录密码</span>
+                        <span class="value">建议定期修改密码以保护账号安全</span>
+                      </div>
+                      <el-button type="primary" link @click="showPasswordDialog = true">修改</el-button>
+                    </div>
+                  </div>
+                  
                   <div class="security-tips">
                     <h4><el-icon><Warning /></el-icon> 安全提示</h4>
                     <p>建议定期修改密码以保护账号安全。</p>
@@ -235,6 +247,52 @@
         </div>
       </div>
     </div>
+    <!-- Change Password Dialog -->
+    <el-dialog
+      v-model="showPasswordDialog"
+      title="修改密码"
+      width="400px"
+      append-to-body
+    >
+      <el-form 
+        ref="passwordFormRef"
+        :model="passwordForm"
+        :rules="passwordRules"
+        label-width="100px"
+        label-position="top"
+      >
+        <el-form-item label="旧密码" prop="oldPassword">
+          <el-input 
+            v-model="passwordForm.oldPassword" 
+            type="password" 
+            show-password 
+            placeholder="请输入当前密码"
+          />
+        </el-form-item>
+        <el-form-item label="新密码" prop="newPassword">
+          <el-input 
+            v-model="passwordForm.newPassword" 
+            type="password" 
+            show-password 
+            placeholder="请输入新密码（6-64位）"
+          />
+        </el-form-item>
+        <el-form-item label="确认新密码" prop="confirmPassword">
+          <el-input 
+            v-model="passwordForm.confirmPassword" 
+            type="password" 
+            show-password 
+            placeholder="请再次输入新密码"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button @click="showPasswordDialog = false">取消</el-button>
+          <el-button type="primary" @click="handlePasswordSubmit" :loading="passwordLoading">确认修改</el-button>
+        </div>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -254,6 +312,57 @@ const formRef = ref()
 const loading = ref(false)
 const uploadUrl = ref('http://localhost:8080/api/upload')
 const activeTab = ref('basic')
+
+// Change Password Logic
+const showPasswordDialog = ref(false)
+const passwordFormRef = ref()
+const passwordLoading = ref(false)
+const passwordForm = reactive({
+  oldPassword: '',
+  newPassword: '',
+  confirmPassword: ''
+})
+
+const validatePass2 = (rule, value, callback) => {
+  if (value === '') {
+    callback(new Error('请再次输入密码'))
+  } else if (value !== passwordForm.newPassword) {
+    callback(new Error('两次输入密码不一致!'))
+  } else {
+    callback()
+  }
+}
+
+const passwordRules = {
+  oldPassword: [{ required: true, message: '请输入旧密码', trigger: 'blur' }],
+  newPassword: [
+    { required: true, message: '请输入新密码', trigger: 'blur' },
+    { min: 6, max: 64, message: '长度在 6 到 64 个字符', trigger: 'blur' }
+  ],
+  confirmPassword: [{ validator: validatePass2, trigger: 'blur' }]
+}
+
+const handlePasswordSubmit = async () => {
+  if (!passwordFormRef.value) return
+  await passwordFormRef.value.validate(async (valid) => {
+    if (valid) {
+      passwordLoading.value = true
+      try {
+        await userStore.changePassword({
+          oldPassword: passwordForm.oldPassword,
+          newPassword: passwordForm.newPassword
+        })
+        ElMessage.success('密码修改成功，请重新登录')
+        showPasswordDialog.value = false
+        userStore.logout()
+      } catch (error) {
+        console.error('修改密码失败:', error)
+      } finally {
+        passwordLoading.value = false
+      }
+    }
+  })
+}
 
 const handleMenuSelect = (index) => {
   activeTab.value = index
@@ -568,6 +677,36 @@ onMounted(() => {
   margin: 0;
   font-size: 13px;
   color: #606266;
+}
+
+.security-section {
+  margin-bottom: 24px;
+}
+
+.security-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px;
+  background-color: #f8f9fa;
+  border-radius: 4px;
+}
+
+.security-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.security-info .label {
+  font-size: 14px;
+  font-weight: 500;
+  color: #303133;
+}
+
+.security-info .value {
+  font-size: 13px;
+  color: #909399;
 }
 
 /* Preference Styles */

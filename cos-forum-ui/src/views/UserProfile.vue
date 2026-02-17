@@ -43,15 +43,34 @@
             </div>
           </div>
 
-          <div class="profile-actions" v-if="isOwnProfile">
-            <el-button type="primary" round plain @click="router.push('/profile')">
+          <div class="profile-actions">
+            <el-button v-if="isOwnProfile" type="primary" round plain @click="router.push('/profile')">
               <el-icon><Edit /></el-icon> 编辑资料
+            </el-button>
+            <el-button 
+              v-else 
+              :type="isFollowing ? 'default' : 'primary'" 
+              round 
+              @click="handleFollow"
+              :loading="followLoading"
+            >
+              <el-icon v-if="!isFollowing"><Plus /></el-icon>
+              <el-icon v-else><Check /></el-icon>
+              {{ isFollowing ? '已关注' : '关注' }}
             </el-button>
           </div>
         </div>
 
         <div class="profile-stats-bar" v-if="isOwnProfile || homepageConfig.showStats">
-          <div class="stat-item">
+          <div class="stat-item clickable" @click="showUserList('followers')">
+            <div class="stat-value">{{ followerCount }}</div>
+            <div class="stat-label">粉丝</div>
+          </div>
+          <div class="stat-item clickable" @click="showUserList('following')">
+            <div class="stat-value">{{ followingCount }}</div>
+            <div class="stat-label">关注</div>
+          </div>
+          <div class="stat-item clickable" @click="activeTab = 'posts'">
             <div class="stat-value">{{ userInfo?.postCount || 0 }}</div>
             <div class="stat-label">作品</div>
           </div>
@@ -59,7 +78,7 @@
             <div class="stat-value">{{ userInfo?.likeCount || 0 }}</div>
             <div class="stat-label">获赞</div>
           </div>
-          <div class="stat-item">
+          <div class="stat-item clickable" @click="activeTab = 'favorites'">
             <div class="stat-value">{{ userInfo?.favoriteCount || 0 }}</div>
             <div class="stat-label">收藏</div>
           </div>
@@ -158,6 +177,12 @@
         </div>
       </template>
     </el-dialog>
+
+    <UserListDialog
+      v-model="userListDialogVisible"
+      :type="userListType"
+      :user-id="userInfo?.id"
+    />
   </div>
 </template>
 
@@ -165,12 +190,14 @@
 import { ref, onMounted, onActivated, onUnmounted, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
-import { User, Calendar, Message, Clock, Edit, StarFilled, Lock, Delete, FolderAdd } from '@element-plus/icons-vue'
+import { User, Calendar, Message, Clock, Edit, StarFilled, Lock, Delete, FolderAdd, Plus, Check } from '@element-plus/icons-vue'
 import request from '@/utils/request'
 import Header from '@/components/Header.vue'
 import PostList from '@/components/PostList.vue'
+import UserListDialog from '@/components/UserListDialog.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { favoriteApi } from '@/api/favorite'
+import { followApi } from '@/api/follow'
 
 const route = useRoute()
 const router = useRouter()
@@ -179,6 +206,21 @@ const userInfo = ref(null)
 const activeTab = ref('posts')
 const favoriteFolders = ref([])
 const loadingFolders = ref(false)
+
+// 关注相关
+const isFollowing = ref(false)
+const followLoading = ref(false)
+const followerCount = ref(0)
+const followingCount = ref(0)
+
+// 用户列表弹窗
+const userListDialogVisible = ref(false)
+const userListType = ref('followers')
+
+const showUserList = (type) => {
+  userListType.value = type
+  userListDialogVisible.value = true
+}
 
 // 创建收藏夹相关
 const showCreateFolderDialog = ref(false)
@@ -240,6 +282,9 @@ const loadUserInfo = async () => {
     if (isOwnProfile.value || homepageConfig.value.showFavorites) {
       loadFavoriteFolders()
     }
+    
+    // 加载关注信息
+    loadFollowStatus()
   } catch (error) {
     console.error('加载用户信息失败:', error)
   }
@@ -446,6 +491,55 @@ const handleCreateFolder = async () => {
   })
 }
 
+// 加载关注状态和统计
+const loadFollowStatus = async () => {
+  if (!userInfo.value?.id) return
+  
+  try {
+    // 获取统计数据
+    const stats = await followApi.getFollowStats(userInfo.value.id)
+    followerCount.value = stats.followerCount
+    followingCount.value = stats.followingCount
+    
+    // 如果登录了且不是自己，检查是否已关注
+    if (userStore.token && !isOwnProfile.value) {
+      const status = await followApi.isFollowing(userInfo.value.id)
+      isFollowing.value = status
+    }
+  } catch (error) {
+    console.error('加载关注信息失败:', error)
+  }
+}
+
+// 处理关注/取消关注
+const handleFollow = async () => {
+  if (!userStore.token) {
+    ElMessage.warning('请先登录')
+    router.push('/login')
+    return
+  }
+  
+  followLoading.value = true
+  try {
+    if (isFollowing.value) {
+      await followApi.unfollow(userInfo.value.id)
+      isFollowing.value = false
+      followerCount.value--
+      ElMessage.success('已取消关注')
+    } else {
+      await followApi.follow(userInfo.value.id)
+      isFollowing.value = true
+      followerCount.value++
+      ElMessage.success('关注成功')
+    }
+  } catch (error) {
+    console.error('操作失败:', error)
+    ElMessage.error(error.message || '操作失败')
+  } finally {
+    followLoading.value = false
+  }
+}
+
 onMounted(() => {
   loadUserInfo()
   // 根据路由或配置决定默认显示的tab
@@ -577,6 +671,16 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+}
+
+.stat-item.clickable {
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+
+.stat-item.clickable:hover .stat-value,
+.stat-item.clickable:hover .stat-label {
+  color: var(--primary-color);
 }
 
 .stat-value {

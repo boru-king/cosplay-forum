@@ -18,6 +18,15 @@ public class AuthController {
         this.authUserService = authUserService;
     }
 
+    @PostMapping("/password")
+    public ApiResponse<Void> changePassword(
+            Authentication authentication,
+            @Valid @RequestBody ChangePasswordRequest request) {
+        String username = authentication.getName();
+        authUserService.changePassword(username, request);
+        return ApiResponse.success(null);
+    }
+
     @PostMapping("/register")
     public ApiResponse<Long> register(@Valid @RequestBody RegisterRequest request) {
         Long userId = authUserService.register(request);
@@ -55,4 +64,3 @@ public class AuthController {
         return ApiResponse.success(authUserService.getUserHomePage(userId));
     }
 }
-

@@ -27,3 +27,15 @@ CREATE TABLE IF NOT EXISTS `report` (
 
 -- 4. Add homepage_config to user table
 ALTER TABLE `user` ADD COLUMN `homepage_config` TEXT DEFAULT NULL COMMENT '个人主页配置';
+
+-- 5. 创建用户关注表
+CREATE TABLE IF NOT EXISTS `user_follow` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `follower_id` bigint NOT NULL COMMENT '关注者ID',
+  `followed_id` bigint NOT NULL COMMENT '被关注者ID',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_follower_followed` (`follower_id`, `followed_id`),
+  KEY `idx_follower_id` (`follower_id`),
+  KEY `idx_followed_id` (`followed_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户关注表';

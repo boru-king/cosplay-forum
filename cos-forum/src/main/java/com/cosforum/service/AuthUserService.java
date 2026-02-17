@@ -1,5 +1,6 @@
 package com.cosforum.service;
 
+import com.cosforum.dto.ChangePasswordRequest;
 import com.cosforum.dto.LoginRequest;
 import com.cosforum.dto.RegisterRequest;
 import com.cosforum.dto.UpdateProfileRequest;
@@ -18,6 +19,10 @@ public interface AuthUserService extends UserDetailsService {
     UserProfileResponse getProfileByAccount(String account);
 
     UserProfileResponse updateProfile(String username, UpdateProfileRequest request);
+
+    void changePassword(String username, ChangePasswordRequest request);
+
+    void resetPassword(String email, String newPassword);
 
     UserHomePageResponse getUserHomePage(Long userId);
 }

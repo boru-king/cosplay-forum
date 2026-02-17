@@ -198,11 +198,11 @@
 
               <div class="pagination-container">
                 <el-pagination
-                  v-model:current-page="publishedPage"
-                  v-model:page-size="publishedSize"
+                  v-model:current-page="publishedPagination.page"
+                  v-model:page-size="publishedPagination.pageSize"
                   :page-sizes="[10, 20, 50, 100]"
                   layout="total, sizes, prev, pager, next, jumper"
-                  :total="publishedTotal"
+                  :total="publishedPagination.total"
                   @size-change="handlePublishedSizeChange"
                   @current-change="handlePublishedPageChange"
                   background
