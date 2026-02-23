@@ -189,11 +189,11 @@ const uploadHeaders = computed(() => {
   return token ? { Authorization: `Bearer ${token}` } : {}
 })
 
-// 上传时传递的数据（根据水印开关）
 const getUploadData = () => {
   const shouldAddWatermark = !!form.watermarkFlag
   return {
-    addWatermark: shouldAddWatermark
+    addWatermark: shouldAddWatermark,
+    category: 'post'
   }
 }
 

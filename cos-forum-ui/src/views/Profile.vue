@@ -59,6 +59,7 @@
                       <el-upload
                         class="avatar-uploader"
                         :action="uploadUrl"
+                        :data="{ category: 'avatar' }"
                         :show-file-list="false"
                         :on-success="handleAvatarSuccess"
                         :on-error="handleAvatarError"

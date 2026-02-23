@@ -43,8 +43,9 @@ public class UploadController {
 
     @PostMapping
     public ApiResponse<UploadResponse> uploadFile(
-            MultipartFile file, 
+            MultipartFile file,
             @RequestParam(required = false) String addWatermark,
+            @RequestParam(required = false) String category,
             Authentication authentication) {
         try {
             // 处理字符串形式的布尔值参数（Element Plus可能传递字符串）
@@ -53,6 +54,18 @@ public class UploadController {
                 shouldAddWatermark = "true".equalsIgnoreCase(addWatermark) 
                         || Boolean.parseBoolean(addWatermark)
                         || "1".equals(addWatermark);
+            }
+
+            String subDir = "post";
+            if (category != null) {
+                String lower = category.toLowerCase();
+                if ("avatar".equals(lower)) {
+                    subDir = "avatar";
+                } else if ("post".equals(lower) || "work".equals(lower)) {
+                    subDir = "post";
+                } else {
+                    subDir = "post";
+                }
             }
             
             logger.info("收到文件上传请求，认证用户: {}", authentication != null ? authentication.getName() : "未认证");
@@ -84,22 +97,19 @@ public class UploadController {
                 return ApiResponse.error(400, "不支持的文件类型，仅支持: jpg, jpeg, png, gif, webp, bmp");
             }
 
-        // 检查文件大小（头像等通用上传限制为2MB）
-        if (file.getSize() > 2 * 1024 * 1024) {
-            return ApiResponse.error(400, "文件大小不能超过2MB");
-        }
+            // 检查文件大小（头像等通用上传限制为2MB）
+            if (file.getSize() > 2 * 1024 * 1024) {
+                return ApiResponse.error(400, "文件大小不能超过2MB");
+            }
 
-            // 创建上传目录（使用相对路径，自动转换为绝对路径）
-            Path uploadDir = Paths.get(uploadPath).toAbsolutePath().normalize();
+            Path baseDir = Paths.get(uploadPath).toAbsolutePath().normalize();
+            Path uploadDir = baseDir.resolve(subDir).normalize();
             logger.info("上传目录路径: {}", uploadDir);
-            
-            // 确保目录存在
             if (!Files.exists(uploadDir)) {
                 logger.info("创建上传目录: {}", uploadDir);
                 Files.createDirectories(uploadDir);
             }
 
-            // 生成唯一文件名
             String filename = UUID.randomUUID().toString() + extension;
             Path filePath = uploadDir.resolve(filename);
             logger.info("文件保存路径: {}", filePath);
@@ -148,8 +158,7 @@ public class UploadController {
                 }
             }
 
-            // 返回文件URL
-            String url = urlPrefix + "/" + filename;
+            String url = urlPrefix + "/" + subDir + "/" + filename;
             logger.info("文件上传成功，URL: {}", url);
             return ApiResponse.success(new UploadResponse(url, filename, file.getSize()));
 
