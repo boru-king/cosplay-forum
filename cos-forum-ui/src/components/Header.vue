@@ -63,12 +63,7 @@
       </div>
 
       <div style="flex: 1"></div>
-      <div class="header-right">
-        <template v-if="!userStore.token">
-          <el-button @click="$router.push('/login')">登录</el-button>
-          <el-button type="primary" @click="$router.push('/register')">注册</el-button>
-        </template>
-      </div>
+      <div class="header-right"></div>
     </div>
   </el-header>
 </template>

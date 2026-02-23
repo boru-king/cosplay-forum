@@ -80,6 +80,11 @@ public interface AdminService {
     StatisticsResponse getStatistics();
 
     /**
+     * 获取统计数据（支持筛选）
+     */
+    StatisticsResponse getStatistics(Integer days, String section);
+
+    /**
      * 获取待处理申诉列表
      */
     IPage<AppealResponse> getPendingAppeals(Integer page, Integer pageSize);

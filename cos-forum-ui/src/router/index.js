@@ -59,7 +59,7 @@ const routes = [
     path: '/favorites/folder/:folderId',
     name: 'FolderDetail',
     component: () => import('@/views/FolderDetail.vue'),
-    meta: { title: '收藏夹详情', requiresAuth: true }
+    meta: { title: '收藏夹详情', requiresAuth: false }
   },
   {
     path: '/admin',

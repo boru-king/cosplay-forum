@@ -8,7 +8,7 @@ import java.util.List;
 public interface TagService {
     Tag getOrCreateTag(String name, String type);
 
-    List<TagResponse> getHotTags(String type, Integer limit);
+    List<TagResponse> getHotTags(String type, Integer limit, Integer days, String section);
 
     List<TagResponse> searchTags(String keyword, String type);
 
@@ -19,4 +19,3 @@ public interface TagService {
 
     void incrementTagHotScore(Long tagId);
 }
-

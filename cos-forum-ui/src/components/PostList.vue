@@ -125,7 +125,7 @@
                 </div>
                 <div v-if="post.content" class="feed-text">
                   <span>{{ truncateText(post.content, 180) }}</span>
-                  <el-link type="primary" v-if="post.content && post.content.length > 180" @click.stop="router.push(`/posts/${post.id}`)">全文</el-link>
+                  <el-link type="primary" underline="hover" v-if="post.content && post.content.length > 180" @click.stop="router.push(`/posts/${post.id}`)">全文</el-link>
                 </div>
                 <div v-if="post.images && post.images.length > 0" class="feed-images">
                   <div class="image-grid">

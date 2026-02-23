@@ -20,8 +20,10 @@ public class TagController {
     @GetMapping("/hot")
     public ApiResponse<List<TagResponse>> getHotTags(
             @RequestParam(required = false) String type,
-            @RequestParam(defaultValue = "10") Integer limit) {
-        return ApiResponse.success(tagService.getHotTags(type, limit));
+            @RequestParam(defaultValue = "10") Integer limit,
+            @RequestParam(required = false) Integer days,
+            @RequestParam(required = false) String section) {
+        return ApiResponse.success(tagService.getHotTags(type, limit, days, section));
     }
 
     @GetMapping("/search")

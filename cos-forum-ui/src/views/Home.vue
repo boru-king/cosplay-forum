@@ -37,7 +37,7 @@
                     <span class="tab-label"><el-icon><ChatDotSquare /></el-icon> 闲聊</span>
                   </template>
                 </el-tab-pane>
-                <el-tab-pane label="关注" name="follow">
+                <el-tab-pane v-if="userStore.token" label="关注" name="follow">
                   <template #label>
                     <span class="tab-label"><el-icon><User /></el-icon> 关注</span>
                   </template>
@@ -199,37 +199,14 @@
               <TagCloud />
             </el-card>
             
-            <!-- 站点公告 -->
-            <el-card class="sidebar-card notice-card" shadow="hover">
-              <template #header>
-                <div class="card-header">
-                  <span><el-icon><Bell /></el-icon> 站点公告</span>
-                </div>
-              </template>
-              <div class="notice-list">
-                <div class="notice-item">
-                  <el-tag size="small" type="danger" effect="plain">公告</el-tag>
-                  <span class="notice-title">Cosplay 社区规范 v1.0 发布</span>
-                </div>
-                <div class="notice-item">
-                  <el-tag size="small" type="warning" effect="plain">活动</el-tag>
-                  <span class="notice-title">夏日祭 Cosplay 摄影大赛开启！</span>
-                </div>
-                <div class="notice-item">
-                  <el-tag size="small" type="success" effect="plain">更新</el-tag>
-                  <span class="notice-title">新版编辑器功能上线说明</span>
-                </div>
-              </div>
-            </el-card>
-
             <!-- 底部信息 -->
             <div class="footer-links">
               <p>© 2024 Cosplay Forum</p>
               <p>Designed for Cosplayers</p>
               <p>
-                <el-link type="info" :underline="false" @click="router.push('/about')">关于我们</el-link> · 
-                <el-link type="info" :underline="false" @click="router.push('/contact')">联系方式</el-link> · 
-                <el-link type="info" :underline="false" @click="router.push('/disclaimer')">免责声明</el-link>
+                <el-link type="info" underline="hover" @click="router.push('/about')">关于我们</el-link> · 
+                <el-link type="info" underline="hover" @click="router.push('/contact')">联系方式</el-link> · 
+                <el-link type="info" underline="hover" @click="router.push('/disclaimer')">免责声明</el-link>
               </p>
             </div>
           </div>
@@ -753,33 +730,6 @@ const clearTag = () => {
 }
 
 /* 热门标签 */
-
-/* 公告列表 */
-.notice-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.notice-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  cursor: pointer;
-  transition: color 0.2s;
-}
-
-.notice-item:hover .notice-title {
-  color: var(--primary-color);
-}
-
-.notice-title {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--text-regular);
-}
 
 /* 底部链接 */
 .footer-links {

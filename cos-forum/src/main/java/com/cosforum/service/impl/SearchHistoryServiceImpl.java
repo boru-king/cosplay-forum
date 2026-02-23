@@ -19,7 +19,8 @@ public class SearchHistoryServiceImpl extends ServiceImpl<SearchHistoryMapper, S
     @Override
     @Transactional
     public void recordSearch(Long userId, String keyword) {
-        if (keyword == null || keyword.trim().isEmpty()) {
+        // 如果没有用户ID，或者关键词为空，不记录
+        if (userId == null || keyword == null || keyword.trim().isEmpty()) {
             return;
         }
         

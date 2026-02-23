@@ -46,7 +46,7 @@
           </el-form-item>
           
           <div class="form-footer">
-            <el-link type="primary" @click="$router.push('/login')">
+            <el-link type="primary" underline="hover" @click="$router.push('/login')">
               <el-icon><ArrowLeft /></el-icon> 返回登录
             </el-link>
           </div>

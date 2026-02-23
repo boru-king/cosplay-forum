@@ -159,7 +159,6 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
                 .id(user.getId())
                 .username(user.getUsername())
                 .email(user.getEmail())
-                .phone(user.getPhone())
                 .nickname(user.getNickname())
                 .avatar(user.getAvatar())
                 .intro(cleanIntro)
@@ -195,7 +194,6 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
                 .id(user.getId())
                 .username(user.getUsername())
                 .email(user.getEmail())
-                .phone(user.getPhone())
                 .nickname(user.getNickname())
                 .avatar(user.getAvatar())
                 .intro(cleanIntro)
@@ -243,9 +241,6 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
                 throw new BusinessException(ErrorCode.ACCOUNT_EXISTS);
             }
             user.setEmail(request.getEmail());
-        }
-        if (StringUtils.hasText(request.getPhone())) {
-            user.setPhone(request.getPhone());
         }
         if (request.getIntro() != null) {
             user.setIntro(request.getIntro());

@@ -2,8 +2,8 @@ import request from '@/utils/request'
 
 export const adminApi = {
   // 获取统计数据
-  getStatistics() {
-    return request.get('/admin/statistics')
+  getStatistics(params) {
+    return request.get('/admin/statistics', { params })
   },
 
   // 获取待审核作品列表

@@ -27,6 +27,9 @@
               <span class="meta-item">
                 <el-icon><Clock /></el-icon> 加入于 {{ formatDate(userInfo?.createdAt) }}
               </span>
+              <span class="meta-item" v-if="(isOwnProfile || homepageConfig.showEmail) && userInfo?.email">
+                <el-icon><Message /></el-icon> {{ userInfo?.email }}
+              </span>
             </div>
 
             <div class="profile-tags" v-if="(isOwnProfile || homepageConfig.showTags) && parsedTags.length > 0">
@@ -244,7 +247,8 @@ const homepageConfig = ref({
   showStats: true,
   showTags: true,
   showRecentPosts: true,
-  showFavorites: true
+  showFavorites: true,
+  showEmail: false
 })
 
 // 判断是否是自己的主页
@@ -271,7 +275,8 @@ const loadUserInfo = async () => {
           showStats: config.showStats !== undefined ? config.showStats : true,
           showTags: config.showTags !== undefined ? config.showTags : true,
           showRecentPosts: config.showRecentPosts !== undefined ? config.showRecentPosts : true,
-          showFavorites: config.showFavorites !== undefined ? config.showFavorites : true
+          showFavorites: config.showFavorites !== undefined ? config.showFavorites : true,
+          showEmail: config.showEmail !== undefined ? config.showEmail : false
         }
       } catch (e) {
         console.warn('解析个人主页配置失败:', e)

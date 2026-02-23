@@ -590,6 +590,11 @@ public class AdminServiceImpl implements AdminService {
 
     @Override
     public StatisticsResponse getStatistics() {
+        return getStatistics(null, null);
+    }
+
+    @Override
+    public StatisticsResponse getStatistics(Integer days, String section) {
         // 用户统计
         long totalUsers = userMapper.selectCount(new LambdaQueryWrapper<User>());
         LocalDateTime thirtyDaysAgo = LocalDateTime.now().minusDays(30);
@@ -630,26 +635,32 @@ public class AdminServiceImpl implements AdminService {
         // 热门标签统计（Top 10）- 基于真实数据：聚合热度分
         List<TagStatistic> hotTagStatistics = new ArrayList<>();
         
-        List<Map<String, Object>> stats = postTagMapper.selectTagStatistics(10);
+        // 使用支持筛选和权重的方法
+        List<Map<String, Object>> stats = postTagMapper.selectWeightedHotTags(days, section, 10);
         
         if (stats != null) {
             for (Map<String, Object> map : stats) {
                 String name = (String) map.get("name");
                 String type = (String) map.get("type");
                 Long usageCount = ((Number) map.get("usage_count")).longValue();
-                Long totalHotScore = ((Number) map.get("total_hot_score")).longValue();
+                
+                // total_hot_score
+                Object totalHotScoreObj = map.get("total_hot_score");
+                Long totalHotScore = totalHotScoreObj != null ? ((Number) totalHotScoreObj).longValue() : 0L;
+                
+                // weighted_score
+                Object weightedScoreObj = map.get("weighted_score");
+                Long weightedScore = weightedScoreObj != null ? ((Number) weightedScoreObj).longValue() : totalHotScore;
                 
                 hotTagStatistics.add(TagStatistic.builder()
                         .name(name)
                         .type(type)
-                        .hotScore(totalHotScore)
+                        .hotScore(weightedScore)
                         .usageCount(usageCount)
                         .build());
             }
         }
         
-        // 如果没有数据，或者数据不足，可以补充（此处省略，保持真实性）
-
         return StatisticsResponse.builder()
                 .totalUsers(totalUsers)
                 .activeUsers(activeUsers)
@@ -875,22 +886,21 @@ public class AdminServiceImpl implements AdminService {
                     })
                     .collect(Collectors.toList());
             
-            return UserResponse.builder()
-                    .id(user.getId())
-                    .username(user.getUsername())
-                    .email(user.getEmail())
-                    .phone(user.getPhone())
-                    .nickname(user.getNickname())
-                    .avatar(user.getAvatar())
-                    .intro(user.getIntro())
-                    .gender(user.getGender())
-                    .birthday(user.getBirthday())
-                    .status(user.getStatus())
-                    .lastLoginAt(user.getLastLoginAt())
-                    .createdAt(user.getCreatedAt())
-                    .roles(roles)
-                    .activePunishes(punishResponses)
-                    .build();
+                    return UserResponse.builder()
+                            .id(user.getId())
+                            .username(user.getUsername())
+                            .email(user.getEmail())
+                            .nickname(user.getNickname())
+                            .avatar(user.getAvatar())
+                            .intro(user.getIntro())
+                            .gender(user.getGender())
+                            .birthday(user.getBirthday())
+                            .status(user.getStatus())
+                            .lastLoginAt(user.getLastLoginAt())
+                            .createdAt(user.getCreatedAt())
+                            .roles(roles)
+                            .activePunishes(punishResponses)
+                            .build();
         });
     }
 

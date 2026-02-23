@@ -83,7 +83,7 @@
                   <el-row :gutter="20">
                     <el-col :span="12">
                       <el-form-item label="昵称" prop="nickname">
-                        <el-input v-model="form.nickname" placeholder="请输入昵称" maxlength="20" show-word-limit />
+                        <el-input v-model="form.nickname" placeholder="请输入昵称（最多6个字符）" maxlength="6" show-word-limit />
                       </el-form-item>
                     </el-col>
                     <el-col :span="12">
@@ -151,12 +151,6 @@
                     </el-input>
                   </el-form-item>
                   
-                  <el-form-item label="绑定手机" prop="phone">
-                    <el-input v-model="form.phone" placeholder="请输入手机号">
-                      <template #prefix><el-icon><Iphone /></el-icon></template>
-                    </el-input>
-                  </el-form-item>
-                  
                   <el-divider />
                   
                   <div class="security-section">
@@ -170,10 +164,7 @@
                     </div>
                   </div>
                   
-                  <div class="security-tips">
-                    <h4><el-icon><Warning /></el-icon> 安全提示</h4>
-                    <p>建议定期修改密码以保护账号安全。</p>
-                  </div>
+                  
                 </div>
               </div>
 
@@ -238,6 +229,10 @@
                       <div class="toggle-item">
                         <span class="label">收藏作品</span>
                         <el-switch v-model="homepageConfig.showFavorites" />
+                      </div>
+                      <div class="toggle-item">
+                        <span class="label">公开邮箱</span>
+                        <el-switch v-model="homepageConfig.showEmail" />
                       </div>
                     </div>
                   </el-form-item>
@@ -388,7 +383,6 @@ const uploadHeaders = computed(() => {
 const form = reactive({
   nickname: '',
   email: '',
-  phone: '',
   intro: '',
   gender: 0,
   birthday: null,
@@ -406,7 +400,8 @@ const homepageConfig = reactive({
   showStats: true,
   showTags: true,
   showRecentPosts: true,
-  showFavorites: true
+  showFavorites: true,
+  showEmail: false
 })
 
 const rules = {
@@ -420,7 +415,6 @@ const loadProfile = async () => {
     Object.assign(form, {
       nickname: profile.nickname || '',
       email: profile.email || '',
-      phone: profile.phone || '',
       intro: profile.intro || '',
       gender: profile.gender !== undefined ? profile.gender : 0,
       birthday: profile.birthday ? (typeof profile.birthday === 'string' ? profile.birthday : profile.birthday) : null,
@@ -440,7 +434,8 @@ const loadProfile = async () => {
           showStats: config.showStats !== undefined ? config.showStats : true,
           showTags: config.showTags !== undefined ? config.showTags : true,
           showRecentPosts: config.showRecentPosts !== undefined ? config.showRecentPosts : true,
-          showFavorites: config.showFavorites !== undefined ? config.showFavorites : true
+          showFavorites: config.showFavorites !== undefined ? config.showFavorites : true,
+          showEmail: config.showEmail !== undefined ? config.showEmail : false
         })
       } catch (e) {
         console.warn('解析个人主页配置失败:', e)

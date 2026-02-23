@@ -55,6 +55,14 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/posts", "/api/posts/**").permitAll() // GET 请求允许匿名
                         .requestMatchers(HttpMethod.GET, "/api/comments/**").permitAll() // GET 评论允许匿名
                         .requestMatchers(HttpMethod.GET, "/api/topics", "/api/topics/**").permitAll() // GET 话题允许匿名
+                        .requestMatchers(HttpMethod.GET, "/api/follows/followers/**", "/api/follows/following/**", "/api/follows/stats/**").permitAll()
+                        // 收藏夹相关配置
+                        .requestMatchers("/api/favorites/folders/default").authenticated() // 默认收藏夹需要登录
+                        .requestMatchers(HttpMethod.GET, "/api/favorites/folders").authenticated() // 我的收藏夹列表需要登录
+                        .requestMatchers(HttpMethod.GET, "/api/favorites/folders/user/**").permitAll() // 查看他人收藏夹允许匿名
+                        .requestMatchers(HttpMethod.GET, "/api/favorites/folders/**").permitAll() // 查看特定收藏夹允许匿名
+                        // 搜索相关配置
+                        .requestMatchers(HttpMethod.GET, "/api/search/**").permitAll() // 搜索历史/热门搜索允许匿名
                         .requestMatchers(
                                 "/api/auth/**",
                                 "/api/tags/**",
@@ -82,4 +90,3 @@ public class SecurityConfig {
         return configuration.getAuthenticationManager();
     }
 }
-

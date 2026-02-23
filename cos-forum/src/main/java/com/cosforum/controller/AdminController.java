@@ -226,8 +226,10 @@ public class AdminController {
      * 获取统计数据
      */
     @GetMapping("/statistics")
-    public ApiResponse<StatisticsResponse> getStatistics() {
-        StatisticsResponse statistics = adminService.getStatistics();
+    public ApiResponse<StatisticsResponse> getStatistics(
+            @RequestParam(required = false) Integer days,
+            @RequestParam(required = false) String section) {
+        StatisticsResponse statistics = adminService.getStatistics(days, section);
         return ApiResponse.success(statistics);
     }
 

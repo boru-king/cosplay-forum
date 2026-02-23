@@ -16,7 +16,6 @@ public class UserProfileResponse {
     private Long id;
     private String username;
     private String email;
-    private String phone;
     private String nickname;
     private String avatar;
     private String intro;
@@ -27,4 +26,3 @@ public class UserProfileResponse {
     private String homepageConfig; // JSON格式的个人主页配置
     private List<String> roles; // 用户角色列表
 }
-

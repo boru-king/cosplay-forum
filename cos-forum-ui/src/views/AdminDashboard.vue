@@ -72,8 +72,21 @@
             <el-row :gutter="24" class="mt-24">
               <el-col :span="16">
                  <div class="chart-panel">
-                    <div class="section-header">
-                       <span class="section-title">热门标签趋势</span>
+                    <div class="section-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                       <span class="section-title" style="font-size: 16px; font-weight: bold;">热门标签趋势</span>
+                       <div class="header-actions">
+                         <el-select v-model="statsFilter.days" size="small" style="width: 100px" @change="loadStatistics">
+                            <el-option label="近7天" :value="7" />
+                            <el-option label="近30天" :value="30" />
+                            <el-option label="全部" :value="null" />
+                         </el-select>
+                         <el-select v-model="statsFilter.section" size="small" style="width: 100px; margin-left: 8px" @change="loadStatistics" clearable placeholder="全部版块">
+                            <el-option label="技巧" value="技巧" />
+                            <el-option label="妆造" value="妆造" />
+                            <el-option label="展会" value="展会" />
+                            <el-option label="其他" value="其他" />
+                         </el-select>
+                       </div>
                     </div>
                     <el-table :data="statistics.hotTags" :header-cell-style="{ background: '#f5f7fa' }" style="width: 100%">
                        <el-table-column prop="name" label="标签名称">
@@ -835,6 +848,10 @@ const statistics = ref({
   totalViews: 0,
   hotTags: []
 })
+const statsFilter = ref({
+  days: 30,
+  section: null
+})
 
 const pendingPosts = ref([])
 const pendingPostsTableRef = ref(null) // 表格引用
@@ -1025,7 +1042,7 @@ const handleRefreshSensitiveWords = async () => {
 
 const loadStatistics = async () => {
   try {
-    statistics.value = await adminApi.getStatistics()
+    statistics.value = await adminApi.getStatistics(statsFilter.value)
   } catch (error) {
     console.error('加载统计数据失败:', error)
   }

@@ -176,21 +176,21 @@ const handleDeleteFolder = async () => {
 }
 
 const handleFavoriteChange = () => {
-  if (folderId.value && userStore.token) {
+  if (folderId.value) {
     loadFolderInfo()
   }
 }
 
 onMounted(() => {
   folderId.value = route.params.folderId
-  if (folderId.value && userStore.token) {
+  if (folderId.value) {
     loadFolderInfo()
   }
   window.addEventListener('favorite-changed', handleFavoriteChange)
 })
 
 onActivated(() => {
-  if (folderId.value && userStore.token) {
+  if (folderId.value) {
     loadFolderInfo()
   }
 })

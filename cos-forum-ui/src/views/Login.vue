@@ -34,7 +34,7 @@
           
           <div class="form-actions">
             <el-checkbox v-model="rememberMe">记住我</el-checkbox>
-            <el-link type="primary" :underline="false" @click="handleForgotPassword">忘记密码？</el-link>
+            <el-link type="primary" underline="hover" @click="handleForgotPassword">忘记密码？</el-link>
           </div>
 
           <el-form-item>
@@ -53,7 +53,7 @@
         </el-form>
         
         <div class="card-footer">
-          <el-link type="warning" @click="$router.push('/appeals/account')" class="appeal-link">
+          <el-link type="warning" underline="hover" @click="$router.push('/appeals/account')" class="appeal-link">
             <el-icon><Warning /></el-icon> 账号无法登录？点击申诉
           </el-link>
         </div>

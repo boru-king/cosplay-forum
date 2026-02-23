@@ -1,16 +1,20 @@
 <template>
-  <div class="tag-cloud">
-    <el-tag
-      v-for="tag in tags"
-      :key="tag.id"
-      class="tag-item"
-      :type="getRandomType()"
-      effect="light"
-      round
-      @click="handleTagClick(tag.name)"
-    >
-      {{ tag.name }}
-    </el-tag>
+  <div class="tag-cloud-wrapper">
+    <div class="tag-cloud" v-loading="loading">
+      <el-empty v-if="tags.length === 0" description="暂无热门标签" :image-size="60" />
+      <el-tag
+        v-else
+        v-for="tag in tags"
+        :key="tag.id"
+        class="tag-item"
+        :type="getRandomType()"
+        effect="light"
+        round
+        @click="handleTagClick(tag.name)"
+      >
+        {{ tag.name }}
+      </el-tag>
+    </div>
   </div>
 </template>
 
@@ -21,12 +25,18 @@ import { tagApi } from '@/api/tag'
 
 const router = useRouter()
 const tags = ref([])
+const loading = ref(false)
 
 const loadTags = async () => {
+  loading.value = true
   try {
-    tags.value = await tagApi.getHotTags(null, 20)
+    // 默认获取全部时间范围的热门标签，保持稳定
+    const res = await tagApi.getHotTags(null, 20)
+    tags.value = res || []
   } catch (error) {
     console.error('加载标签失败:', error)
+  } finally {
+    loading.value = false
   }
 }
 
@@ -48,10 +58,16 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.tag-cloud-wrapper {
+  display: flex;
+  flex-direction: column;
+}
+
 .tag-cloud {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
+  min-height: 50px;
 }
 
 .tag-item {
