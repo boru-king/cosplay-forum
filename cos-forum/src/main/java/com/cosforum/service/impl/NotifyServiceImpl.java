@@ -135,6 +135,14 @@ public class NotifyServiceImpl implements NotifyService {
     }
 
     @Override
+    @Transactional
+    public void clearAll(Long userId) {
+        notifyMapper.delete(
+                new LambdaQueryWrapper<Notify>()
+                        .eq(Notify::getUserId, userId));
+    }
+
+    @Override
     public Long getUnreadCount(Long userId) {
         return notifyMapper.selectCount(
                 new LambdaQueryWrapper<Notify>()

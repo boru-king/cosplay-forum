@@ -92,6 +92,24 @@ const routes = [
     meta: { title: '我的消息', requiresAuth: true }
   },
   {
+    path: '/about',
+    name: 'About',
+    component: () => import('@/views/About.vue'),
+    meta: { title: '关于我们' }
+  },
+  {
+    path: '/contact',
+    name: 'Contact',
+    component: () => import('@/views/Contact.vue'),
+    meta: { title: '联系方式' }
+  },
+  {
+    path: '/disclaimer',
+    name: 'Disclaimer',
+    component: () => import('@/views/Disclaimer.vue'),
+    meta: { title: '免责声明' }
+  },
+  {
     path: '/:pathMatch(.*)*',
     name: 'NotFound',
     component: () => import('@/views/NotFound.vue'),

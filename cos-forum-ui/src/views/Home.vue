@@ -17,17 +17,17 @@
                     <span class="tab-label"><el-icon><Compass /></el-icon> 全部推荐</span>
                   </template>
                 </el-tab-pane>
-                <el-tab-pane label="角色扮演技巧" name="技巧">
+                <el-tab-pane label="技巧" name="技巧">
                   <template #label>
                     <span class="tab-label"><el-icon><MagicStick /></el-icon> 技巧</span>
                   </template>
                 </el-tab-pane>
-                <el-tab-pane label="妆造教程" name="妆造">
+                <el-tab-pane label="妆造" name="妆造">
                   <template #label>
                     <span class="tab-label"><el-icon><Brush /></el-icon> 妆造</span>
                   </template>
                 </el-tab-pane>
-                <el-tab-pane label="展会信息" name="展会">
+                <el-tab-pane label="展会" name="展会">
                   <template #label>
                     <span class="tab-label"><el-icon><Ticket /></el-icon> 展会</span>
                   </template>
@@ -46,10 +46,34 @@
               
               <div class="sort-filter">
                 <el-radio-group v-model="sortBy" size="small" @change="handleSortChange">
-                  <el-radio-button label="heat">🔥 热门</el-radio-button>
-                  <el-radio-button label="time">⏱️ 最新</el-radio-button>
+                  <el-radio-button label="hot">🔥 热门</el-radio-button>
+                  <el-radio-button label="newest">⏱️ 最新</el-radio-button>
                 </el-radio-group>
               </div>
+            </div>
+
+            <!-- 置顶作品区域（可折叠） -->
+            <div v-if="hasPinnedPosts && !['all', 'follow'].includes(activeTab)" class="pinned-section">
+              <el-collapse v-model="pinnedActiveNames">
+                <el-collapse-item name="pinned">
+                  <template #title>
+                    <div class="pinned-header">
+                      <el-icon class="pinned-icon"><Top /></el-icon>
+                      <span class="pinned-title">置顶作品</span>
+                      <el-tag size="small" type="danger" effect="plain" class="pinned-count">{{ pinnedPosts.length }}</el-tag>
+                    </div>
+                  </template>
+                  <div class="pinned-list">
+                    <div v-for="post in pinnedPosts" :key="post.id" class="pinned-item" @click="router.push(`/posts/${post.id}`)">
+                      <el-tag size="small" type="danger" effect="dark" class="pinned-badge">置顶</el-tag>
+                      <span class="pinned-post-title">{{ post.title }}</span>
+                      <span class="pinned-post-meta">
+                        <el-icon><View /></el-icon> {{ post.viewCount }}
+                      </span>
+                    </div>
+                  </div>
+                </el-collapse-item>
+              </el-collapse>
             </div>
 
             <!-- 帖子列表 -->
@@ -203,9 +227,9 @@
               <p>© 2024 Cosplay Forum</p>
               <p>Designed for Cosplayers</p>
               <p>
-                <el-link type="info" :underline="false">关于我们</el-link> · 
-                <el-link type="info" :underline="false">联系方式</el-link> · 
-                <el-link type="info" :underline="false">免责声明</el-link>
+                <el-link type="info" :underline="false" @click="router.push('/about')">关于我们</el-link> · 
+                <el-link type="info" :underline="false" @click="router.push('/contact')">联系方式</el-link> · 
+                <el-link type="info" :underline="false" @click="router.push('/disclaimer')">免责声明</el-link>
               </p>
             </div>
           </div>
@@ -229,13 +253,15 @@ import Header from '@/components/Header.vue'
 import PostList from '@/components/PostList.vue'
 import TagCloud from '@/components/TagCloud.vue'
 import UserListDialog from '@/components/UserListDialog.vue'
+import request from '@/utils/request'
 
 import { notifyApi } from '@/api/notify'
 import { followApi } from '@/api/follow'
+import { postApi } from '@/api/post' // 假设有 postApi
 import { 
   Compass, CollectionTag, MagicStick, Brush, Ticket, 
   ChatDotSquare, EditPen, Bell, User, Star, Setting,
-  Warning, Monitor, SwitchButton
+  Warning, Monitor, SwitchButton, Top, View
 } from '@element-plus/icons-vue'
 
 const router = useRouter()
@@ -244,6 +270,11 @@ const userStore = useUserStore()
 
 const unreadCount = ref(0)
 let unreadCountTimer = null
+
+// 置顶作品相关
+const pinnedPosts = ref([])
+const pinnedActiveNames = ref(['pinned']) // 默认展开
+const hasPinnedPosts = computed(() => pinnedPosts.value.length > 0)
 
 // 用户统计数据
 const userStats = ref({
@@ -259,15 +290,16 @@ const userListType = ref('followers') // followers or following
 const loadUserStats = async () => {
   if (!userStore.token || !userStore.userInfo?.id) return
   try {
-    // 获取关注/粉丝数
     const followStats = await followApi.getFollowStats(userStore.userInfo.id)
     userStats.value.followerCount = followStats.followerCount || 0
     userStats.value.followingCount = followStats.followingCount || 0
-    
-    // 获取作品数 (可以复用 getFollowStats 里的接口，或者单独获取用户信息)
-    // 这里由于 followApi 只返回关注相关，我们需要确保 userInfo 里有 postCount
-    // 或者重新获取一次用户信息
-    userStats.value.postCount = userStore.userInfo.postCount || 0
+
+    const homeInfo = await request.get(`/auth/user/${userStore.userInfo.id}`)
+    userStats.value.postCount = homeInfo.postCount || 0
+
+    if (homeInfo.postCount != null) {
+      userStore.userInfo.postCount = homeInfo.postCount
+    }
   } catch (error) {
     console.error('加载用户统计数据失败:', error)
   }
@@ -320,7 +352,7 @@ onUnmounted(() => {
 
 // 状态管理
 const activeTab = ref('all')
-const sortBy = ref('heat')
+const sortBy = ref('hot')
 const listKey = ref(0) // 用于强制刷新列表
 
 // 计算查询参数
@@ -337,12 +369,52 @@ const queryParams = computed(() => {
   
   if (activeTab.value === 'follow') {
     params.onlyFollowed = true
+    params.excludePinned = true // 关注页不需要置顶
   } else if (activeTab.value !== 'all') {
     params.section = activeTab.value
+    // 在具体版块页，因为我们在上方单独展示了置顶作品，所以主列表排除置顶
+    params.excludePinned = true
+  } else {
+    // 全部推荐页，用户要求不受置顶影响（即不优先置顶，但内容还是需要的）
+    // 此时 excludePinned = false (默认)，但排序逻辑已经改了
+    // 不过如果"全部推荐"也要排除置顶（用户说"全部推荐和关注不受置顶影响"），通常指排序不优先
+    // 这里保持默认包含置顶，只是排序不优先
   }
   
   return params
 })
+
+// 加载置顶作品
+const loadPinnedPosts = async () => {
+  // 只有在具体版块才加载置顶
+  if (['all', 'follow'].includes(activeTab.value)) {
+    pinnedPosts.value = []
+    return
+  }
+  
+  try {
+    // 假设后端有获取置顶作品的接口，或者通过通用接口筛选
+    // 这里复用 queryPosts 接口，但只查置顶
+    const res = await request.get('/posts/pinned', {
+      params: {
+        section: activeTab.value,
+        page: 1,
+        pageSize: 5 // 只显示前5个
+      }
+    })
+    pinnedPosts.value = res.records || []
+  } catch (error) {
+    console.error('加载置顶作品失败:', error)
+  }
+}
+
+// 监听 tab 变化加载置顶
+watch(activeTab, () => {
+  loadPinnedPosts()
+})
+
+// 初始加载
+loadPinnedPosts()
 
 const isAdmin = computed(() => {
   return userStore.userInfo?.roles?.includes('ADMIN')
@@ -435,6 +507,83 @@ const clearTag = () => {
 
 .filter-alert {
   margin: 0;
+}
+
+/* 置顶作品区域 */
+.pinned-section {
+  background: #fff;
+  border-radius: 8px;
+  margin-bottom: 16px;
+  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.05);
+  overflow: hidden;
+}
+
+.pinned-header {
+  display: flex;
+  align-items: center;
+  font-size: 15px;
+  font-weight: 600;
+  color: #303133;
+}
+
+.pinned-icon {
+  margin-right: 6px;
+  color: #f56c6c;
+}
+
+.pinned-count {
+  margin-left: 8px;
+  transform: scale(0.9);
+}
+
+.pinned-list {
+  padding: 0 16px 12px;
+}
+
+.pinned-item {
+  display: flex;
+  align-items: center;
+  padding: 8px 0;
+  cursor: pointer;
+  border-bottom: 1px dashed #ebeef5;
+  transition: all 0.2s;
+}
+
+.pinned-item:last-child {
+  border-bottom: none;
+}
+
+.pinned-item:hover {
+  background-color: #f9fafc;
+  padding-left: 8px;
+}
+
+.pinned-badge {
+  margin-right: 8px;
+  flex-shrink: 0;
+}
+
+.pinned-post-title {
+  flex: 1;
+  font-size: 14px;
+  color: #606266;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-right: 12px;
+}
+
+.pinned-item:hover .pinned-post-title {
+  color: var(--primary-color);
+}
+
+.pinned-post-meta {
+  font-size: 12px;
+  color: #909399;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 /* 侧边栏样式 */

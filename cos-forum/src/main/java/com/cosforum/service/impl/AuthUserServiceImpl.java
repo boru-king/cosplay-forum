@@ -17,6 +17,7 @@ import com.cosforum.security.JwtUtil;
 import com.cosforum.service.AuthUserService;
 import com.cosforum.service.FavoriteFolderService;
 import com.cosforum.service.RoleService;
+import com.cosforum.util.SensitiveWordFilter;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -39,6 +40,7 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
     private final PostLikeMapper postLikeMapper;
     private final FavoriteItemMapper favoriteItemMapper;
     private final FavoriteFolderService favoriteFolderService;
+    private final SensitiveWordFilter sensitiveWordFilter;
 
     public AuthUserServiceImpl(
             PasswordEncoder passwordEncoder,
@@ -47,7 +49,8 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
             PostMapper postMapper,
             PostLikeMapper postLikeMapper,
             FavoriteItemMapper favoriteItemMapper,
-            FavoriteFolderService favoriteFolderService) {
+            FavoriteFolderService favoriteFolderService,
+            SensitiveWordFilter sensitiveWordFilter) {
         this.passwordEncoder = passwordEncoder;
         this.jwtUtil = jwtUtil;
         this.roleService = roleService;
@@ -55,6 +58,7 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
         this.postLikeMapper = postLikeMapper;
         this.favoriteItemMapper = favoriteItemMapper;
         this.favoriteFolderService = favoriteFolderService;
+        this.sensitiveWordFilter = sensitiveWordFilter;
     }
 
     @Override
@@ -210,8 +214,23 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
         if (user == null) {
             throw new BusinessException(ErrorCode.ACCOUNT_NOT_FOUND);
         }
+
+        java.util.List<String> sensitiveWords = new java.util.ArrayList<>();
+        if (org.springframework.util.StringUtils.hasText(request.getNickname())) {
+            sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(request.getNickname()));
+        }
+        if (request.getIntro() != null && org.springframework.util.StringUtils.hasText(request.getIntro())) {
+            sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(request.getIntro()));
+        }
+        if (org.springframework.util.StringUtils.hasText(request.getTags())) {
+            sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(request.getTags()));
+        }
+        if (!sensitiveWords.isEmpty()) {
+            java.util.List<String> uniqueWords = sensitiveWords.stream().distinct().collect(java.util.stream.Collectors.toList());
+            uniqueWords.forEach(sensitiveWordFilter::recordHit);
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED.getCode(), "资料修改失败，包含违禁词：" + String.join(", ", uniqueWords));
+        }
         
-        // 更新字段（只更新非空字段）
         if (StringUtils.hasText(request.getNickname())) {
             user.setNickname(request.getNickname());
         }

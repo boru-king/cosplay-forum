@@ -766,7 +766,7 @@
       <div style="white-space: pre-wrap; max-height: 500px; overflow-y: auto; padding: 10px; background-color: #f5f7fa; border-radius: 4px;">
         <div v-for="(segment, index) in parsedContentSegments" :key="index" style="margin-bottom: 10px;">
           <template v-if="segment.type === 'text'">
-            {{ segment.content }}
+            <div v-html="formatText(segment.content)"></div>
           </template>
           <template v-else-if="segment.type === 'image'">
             <el-image
@@ -1488,6 +1488,23 @@ const getTagTypeColor = (type) => {
     custom: ''
   }
   return colorMap[type] || ''
+}
+
+const formatText = (text) => {
+  if (!text) return ''
+  let html = text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;")
+  
+  html = html
+    .replace(/\[b\]([\s\S]*?)\[\/b\]/g, '<b>$1</b>')
+    .replace(/\[i\]([\s\S]*?)\[\/i\]/g, '<i>$1</i>')
+    .replace(/\[quote\]([\s\S]*?)\[\/quote\]/g, '<blockquote>$1</blockquote>')
+    
+  return html
 }
 
 // 举报管理相关方法

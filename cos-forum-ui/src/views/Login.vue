@@ -146,11 +146,35 @@ const rules = {
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }]
 }
 
+const REMEMBER_ME_KEY = 'cos_forum_remember_me'
+
+const loadRememberedAccount = () => {
+  try {
+    const saved = localStorage.getItem(REMEMBER_ME_KEY)
+    if (saved) {
+      const parsed = JSON.parse(saved)
+      if (parsed && parsed.account) {
+        form.account = parsed.account
+        rememberMe.value = true
+      }
+    }
+  } catch (e) {
+    console.error('加载记住账号失败:', e)
+  }
+}
+
+loadRememberedAccount()
+
 const handleLogin = async () => {
   await formRef.value.validate()
   loading.value = true
   try {
     await userStore.login(form.account, form.password)
+    if (rememberMe.value) {
+      localStorage.setItem(REMEMBER_ME_KEY, JSON.stringify({ account: form.account }))
+    } else {
+      localStorage.removeItem(REMEMBER_ME_KEY)
+    }
     ElMessage.success('登录成功')
     const redirect = route.query.redirect || '/'
     router.push(redirect)

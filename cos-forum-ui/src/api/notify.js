@@ -24,5 +24,10 @@ export const notifyApi = {
   // 标记所有通知为已读
   markAllAsRead() {
     return request.put('/notifies/read-all')
+  },
+
+  // 清空所有通知
+  clearAll() {
+    return request.delete('/notifies/clear')
   }
 }

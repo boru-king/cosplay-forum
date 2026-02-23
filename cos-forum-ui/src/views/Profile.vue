@@ -62,6 +62,7 @@
                         :show-file-list="false"
                         :on-success="handleAvatarSuccess"
                         :on-error="handleAvatarError"
+                        :before-upload="beforeAvatarUpload"
                         :headers="uploadHeaders"
                       >
                         <div class="avatar-wrapper">
@@ -464,14 +465,7 @@ const handleAvatarSuccess = (response, file) => {
   if (response && response.code === 0 && response.data && response.data.url) {
     const url = response.data.url
     form.avatar = url
-    // 上传成功后立即保存头像到数据库
-    userStore.updateProfile({ avatar: url }).then(() => {
-      ElMessage.success('头像上传成功')
-      loadProfile()
-    }).catch((error) => {
-      console.error('头像保存失败:', error)
-      ElMessage.error('头像保存失败')
-    })
+    ElMessage.success('头像上传成功，请点击右上角“保存修改”生效')
   } else {
     ElMessage.error(response?.message || '头像上传失败')
   }
@@ -479,6 +473,20 @@ const handleAvatarSuccess = (response, file) => {
 
 const handleAvatarError = (error, file) => {
   ElMessage.error('头像上传失败，请重试')
+}
+
+const beforeAvatarUpload = (file) => {
+  const isImage = file.type === 'image/jpeg' || file.type === 'image/png'
+  if (!isImage) {
+    ElMessage.error('头像仅支持 JPG / PNG 格式')
+    return false
+  }
+  const isLt2M = file.size / 1024 / 1024 < 2
+  if (!isLt2M) {
+    ElMessage.error('头像大小不能超过 2MB')
+    return false
+  }
+  return true
 }
 
 const handleSubmit = async () => {

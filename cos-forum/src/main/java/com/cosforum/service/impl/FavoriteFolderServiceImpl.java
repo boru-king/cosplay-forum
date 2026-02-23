@@ -11,9 +11,12 @@ import com.cosforum.entity.FavoriteItem;
 import com.cosforum.mapper.FavoriteFolderMapper;
 import com.cosforum.mapper.FavoriteItemMapper;
 import com.cosforum.service.FavoriteFolderService;
+import com.cosforum.util.SensitiveWordFilter;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -21,14 +24,31 @@ import java.util.stream.Collectors;
 public class FavoriteFolderServiceImpl extends ServiceImpl<FavoriteFolderMapper, FavoriteFolder> implements FavoriteFolderService {
 
     private final FavoriteItemMapper favoriteItemMapper;
+    private final SensitiveWordFilter sensitiveWordFilter;
 
-    public FavoriteFolderServiceImpl(FavoriteItemMapper favoriteItemMapper) {
+    public FavoriteFolderServiceImpl(FavoriteItemMapper favoriteItemMapper,
+                                     SensitiveWordFilter sensitiveWordFilter) {
         this.favoriteItemMapper = favoriteItemMapper;
+        this.sensitiveWordFilter = sensitiveWordFilter;
     }
 
     @Override
     @Transactional
     public Long createFolder(Long userId, FavoriteFolderCreateRequest request) {
+        List<String> sensitiveWords = new ArrayList<>();
+        if (StringUtils.hasText(request.getName())) {
+            sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(request.getName()));
+        }
+        if (StringUtils.hasText(request.getDescription())) {
+            sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(request.getDescription()));
+        }
+        if (!sensitiveWords.isEmpty()) {
+            List<String> uniqueWords = sensitiveWords.stream().distinct().collect(Collectors.toList());
+            uniqueWords.forEach(sensitiveWordFilter::recordHit);
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED.getCode(),
+                    "创建收藏夹失败，包含违禁词：" + String.join(", ", uniqueWords));
+        }
+
         // 检查是否已有同名收藏夹
         long count = this.count(new LambdaQueryWrapper<FavoriteFolder>()
                 .eq(FavoriteFolder::getUserId, userId)

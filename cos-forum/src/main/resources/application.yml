@@ -61,6 +61,6 @@ server:
 # 水印配置
 watermark:
   text: "cosplay-forum.com"  # 水印文字
-  opacity: 0.3  # 水印透明度（0.0-1.0）
+  opacity: 1.0  # 水印透明度（0.0-1.0）
   font:
     size: 24  # 水印字体大小

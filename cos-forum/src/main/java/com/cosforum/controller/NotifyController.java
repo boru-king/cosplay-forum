@@ -68,6 +68,16 @@ public class NotifyController {
         return ApiResponse.success(null);
     }
 
+    /**
+     * 清空我的所有通知
+     */
+    @DeleteMapping("/clear")
+    public ApiResponse<Void> clearMyNotifies(Authentication authentication) {
+        User user = getUserFromAuth(authentication);
+        notifyService.clearAll(user.getId());
+        return ApiResponse.success(null);
+    }
+
     private User getUserFromAuth(Authentication authentication) {
         String username = authentication.getName();
         return userMapper.selectOne(

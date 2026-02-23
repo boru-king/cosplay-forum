@@ -12,11 +12,15 @@
           </el-avatar>
         </div>
         
-        <div class="reply-content-col">
-          <div class="reply-info">
-            <span class="reply-username" :class="{ 'is-author': reply.userId === postAuthorId }">
-              {{ reply.nickname || reply.username }}
-            </span>
+          <div class="reply-content-col">
+            <div class="reply-info">
+              <span 
+                class="reply-username" 
+                :class="{ 'is-author': reply.userId === postAuthorId }"
+                @click="goUserProfile(reply.userId)"
+              >
+                {{ reply.nickname || reply.username }}
+              </span>
             <span v-if="reply.userId === postAuthorId" class="author-tag">楼主</span>
             <span class="reply-time">{{ formatTime(reply.createdAt) }}</span>
           </div>
@@ -86,6 +90,7 @@
 
 <script setup>
 import { useUserStore } from '@/stores/user'
+import { useRouter } from 'vue-router'
 import { CircleCheckFilled, Warning, MoreFilled } from '@element-plus/icons-vue'
 import ThumbUp from './ThumbUp.vue'
 
@@ -117,6 +122,7 @@ const props = defineProps({
 })
 
 const userStore = useUserStore()
+const router = useRouter()
 
 const emit = defineEmits(['reply', 'submit-reply', 'cancel-reply', 'delete', 'like', 'reply-input', 'update:reply-content', 'report'])
 
@@ -127,6 +133,11 @@ const handleInput = (value) => {
 const handleLike = (reply) => {
   // 直接通知父组件处理点赞，让父组件统一调用API和更新状态
   emit('like', reply)
+}
+
+const goUserProfile = (userId) => {
+  if (!userId) return
+  router.push(`/user/${userId}`)
 }
 
 const formatTime = (time) => {

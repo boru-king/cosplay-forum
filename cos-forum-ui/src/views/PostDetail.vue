@@ -93,7 +93,11 @@
 
               <div class="post-content">
                 <template v-for="(segment, index) in parsedContent" :key="index">
-                  <div v-if="segment.type === 'text'" class="content-paragraph">{{ segment.content }}</div>
+                  <div 
+                    v-if="segment.type === 'text'" 
+                    class="content-paragraph"
+                    v-html="formatText(segment.content)"
+                  ></div>
                   
                   <div v-else-if="segment.type === 'image-group'" class="content-images">
                     <!-- 单张图片 -->
@@ -195,6 +199,7 @@
               <CommentList
                 :postId="post.id"
                 :postAuthorId="post.authorId"
+                :totalCount="post.commentCount"
                 @comment-added="handleCommentAdded"
                 @comment-deleted="handleCommentDeleted"
               />
@@ -217,7 +222,6 @@
                   <h3 class="author-nickname" @click="goToUserProfile">
                     {{ post.authorNickname || post.authorName }}
                   </h3>
-                  <p class="author-bio">这里可以放用户签名...</p>
                 </div>
               </div>
               <div class="author-stats">
@@ -238,17 +242,15 @@
                 <el-button 
                   v-if="!isOwnPost"
                   :type="isFollowing ? 'default' : 'primary'" 
-                  block 
                   round 
                   @click="handleFollow"
                   :loading="followLoading"
-                  class="mb-2"
                 >
                   <el-icon v-if="!isFollowing" class="mr-1"><Plus /></el-icon>
                   <el-icon v-else class="mr-1"><Check /></el-icon>
                   {{ isFollowing ? '已关注' : '关注' }}
                 </el-button>
-                <el-button :type="isOwnPost ? 'primary' : 'default'" block round @click="goToUserProfile">访问主页</el-button>
+                <el-button :type="isOwnPost ? 'primary' : 'default'" round @click="goToUserProfile">访问主页</el-button>
               </div>
             </el-card>
 
@@ -259,7 +261,7 @@
                   v-for="hotPost in hotPosts" 
                   :key="hotPost.id" 
                   class="hot-post-item"
-                  @click="router.push(`/post/${hotPost.id}`)"
+                  @click="router.push(`/posts/${hotPost.id}`)"
                 >
                   <div class="hot-post-cover" v-if="hotPost.images && hotPost.images.length > 0">
                     <el-image :src="hotPost.images[0]" fit="cover" loading="lazy" />
@@ -397,7 +399,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { postApi } from '@/api/post'
@@ -528,6 +530,26 @@ const getImageIndex = (url) => {
 const getSectionLabel = (section) => {
   if (section === '其他') return '闲聊'
   return section
+}
+
+const formatText = (text) => {
+  if (!text) return ''
+  // 1. 转义 HTML 特殊字符，防止 XSS
+  let html = text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;")
+  
+  // 2. 替换自定义格式化标签
+  // 使用 [\s\S]*? 匹配包括换行符在内的任意字符
+  html = html
+    .replace(/\[b\]([\s\S]*?)\[\/b\]/g, '<b>$1</b>')
+    .replace(/\[i\]([\s\S]*?)\[\/i\]/g, '<i>$1</i>')
+    .replace(/\[quote\]([\s\S]*?)\[\/quote\]/g, '<blockquote>$1</blockquote>')
+    
+  return html
 }
 
 const loadPost = async () => {
@@ -906,6 +928,19 @@ const goToUserProfile = () => {
   }
 }
 
+watch(
+  () => route.params.id,
+  async (newId) => {
+    if (newId) {
+      window.scrollTo(0, 0)
+      await loadPost()
+      if (post.value) {
+        loadHotPosts()
+      }
+    }
+  }
+)
+
 onMounted(async () => {
   await loadPost()
   if (post.value) {
@@ -1162,6 +1197,16 @@ onMounted(async () => {
   color: var(--text-secondary);
   margin: 0;
   line-height: 1.4;
+}
+
+.author-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+
+.author-actions .el-button {
+  flex: 1;
 }
 
 .author-stats {

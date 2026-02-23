@@ -25,6 +25,11 @@ public interface NotifyService {
     void markAllAsRead(Long userId);
 
     /**
+     * 清空用户的所有通知
+     */
+    void clearAll(Long userId);
+
+    /**
      * 获取未读通知数量
      */
     Long getUnreadCount(Long userId);

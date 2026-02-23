@@ -84,9 +84,9 @@ public class UploadController {
                 return ApiResponse.error(400, "不支持的文件类型，仅支持: jpg, jpeg, png, gif, webp, bmp");
             }
 
-        // 检查文件大小（限制为20MB）
-        if (file.getSize() > 20 * 1024 * 1024) {
-            return ApiResponse.error(400, "文件大小不能超过20MB");
+        // 检查文件大小（头像等通用上传限制为2MB）
+        if (file.getSize() > 2 * 1024 * 1024) {
+            return ApiResponse.error(400, "文件大小不能超过2MB");
         }
 
             // 创建上传目录（使用相对路径，自动转换为绝对路径）
@@ -224,4 +224,3 @@ public class UploadController {
         }
     }
 }
-

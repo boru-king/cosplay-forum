@@ -37,9 +37,6 @@
                   <el-button size="small" @click="execCmd('italic')" title="斜体">
                     <el-icon><sc-icon-italic /></el-icon>
                   </el-button>
-                  <el-button size="small" @click="execCmd('formatBlock', 'blockquote')" title="引用">
-                    <el-icon><sc-icon-quote /></el-icon>
-                  </el-button>
                 </el-button-group>
                 
                 <el-divider direction="vertical" />
@@ -174,7 +171,6 @@ import Header from '@/components/Header.vue'
 const createIcon = (d) => defineComponent({ render: () => h('svg', { viewBox: '0 0 1024 1024', width: '1em', height: '1em', fill: 'currentColor' }, [h('path', { d })]) })
 const ScIconBold = createIcon('M224 160h364.544c102.336 0 166.4 56.576 166.4 140.8 0 66.816-39.424 116.48-99.328 132.864C729.088 454.656 768 514.56 768 592c0 106.496-81.28 176-194.56 176H224V160z m134.4 256h212.48c41.984 0 68.48-23.04 68.48-60.16 0-38.4-27.136-60.16-68.48-60.16H358.4v120.32z m0 272h227.84c48.64 0 78.08-25.088 78.08-67.2 0-44.8-31.232-68.48-78.08-68.48H358.4v135.68z')
 const ScIconItalic = createIcon('M448 160h192v86.4H551.68l-88.32 531.2h96.64V864H368v-86.4h80.64l88.32-531.2H448V160z')
-const ScIconQuote = createIcon('M192 160h640v64H192z m0 192h640v64H192z m0 192h640v64H192z m0 192h640v64H192z') // 简化的图标
 
 const router = useRouter()
 const route = useRoute()
@@ -306,6 +302,25 @@ const parseHtmlToContent = (html) => {
   const tempDiv = document.createElement('div')
   tempDiv.innerHTML = html
   
+  // 处理格式化标签 (加粗、斜体、引用)
+  // 注意：需要先处理嵌套较深的标签，或者直接替换 innerHTML 中的标签字符串
+  // 这里采用简单的字符串替换方式，在 tempDiv 中操作
+  let content = tempDiv.innerHTML
+  
+  // 替换加粗
+  content = content.replace(/<b>([\s\S]*?)<\/b>/gi, '[b]$1[/b]')
+  content = content.replace(/<strong>([\s\S]*?)<\/strong>/gi, '[b]$1[/b]')
+  
+  // 替换斜体
+  content = content.replace(/<i>([\s\S]*?)<\/i>/gi, '[i]$1[/i]')
+  content = content.replace(/<em>([\s\S]*?)<\/em>/gi, '[i]$1[/i]')
+  
+  // 替换引用
+  content = content.replace(/<blockquote>([\s\S]*?)<\/blockquote>/gi, '[quote]$1[/quote]')
+  
+  // 更新 tempDiv 内容以便后续处理
+  tempDiv.innerHTML = content
+  
   // 处理图片
   const images = tempDiv.getElementsByTagName('img')
   for (let i = images.length - 1; i >= 0; i--) {
@@ -315,10 +330,8 @@ const parseHtmlToContent = (html) => {
     img.parentNode.replaceChild(textNode, img)
   }
   
-  // 获取文本并处理换行 (简单的处理，不同浏览器可能不同)
-  // Chrome 使用 <div> 换行
+  // 获取文本并处理换行
   let text = tempDiv.innerText
-  // 移除多余的连续换行
   return text
 }
 
@@ -331,6 +344,12 @@ const parseContentToHtml = (content) => {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;")
+  
+  // 还原格式化标签
+  html = html
+    .replace(/\[b\]([\s\S]*?)\[\/b\]/g, '<b>$1</b>')
+    .replace(/\[i\]([\s\S]*?)\[\/i\]/g, '<i>$1</i>')
+    .replace(/\[quote\]([\s\S]*?)\[\/quote\]/g, '<blockquote>$1</blockquote>')
   
   // 还原图片标签
   html = html.replace(/\[img:(.*?)\]/g, '<img src="$1" class="editor-image" />')
@@ -546,13 +565,15 @@ onMounted(() => {
   min-height: 600px;
   display: flex;
   flex-direction: column;
+  overflow: visible; /* Ensure sticky works */
 }
 
-:deep(.el-card__body) {
+.editor-card :deep(.el-card__body) {
   padding: 0;
   height: 100%;
   display: flex;
   flex-direction: column;
+  overflow: visible; /* Ensure sticky works */
 }
 
 /* 标题输入 */
@@ -584,6 +605,9 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 12px;
+  position: sticky;
+  top: var(--header-height);
+  z-index: 10;
 }
 
 .toolbar-upload {
@@ -650,6 +674,10 @@ onMounted(() => {
   background: var(--bg-surface);
 }
 
+.setting-card :deep(.el-card__body) {
+  padding: 24px;
+}
+
 .card-header {
   font-weight: 600;
   font-size: 16px;
@@ -671,7 +699,9 @@ onMounted(() => {
 }
 
 .action-buttons {
-  margin-top: 30px;
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px dashed var(--border-color-lighter);
 }
 
 .publish-btn {

@@ -122,16 +122,24 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
             post.setHotScore(0L);
         }
         
-        // 敏感词检测
         List<String> sensitiveWords = new ArrayList<>();
         if (StringUtils.hasText(request.getTitle())) {
             sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(request.getTitle()));
         }
         if (StringUtils.hasText(request.getContent())) {
-            // 过滤掉图片标签 [img:...] 后再进行敏感词检测，防止图片URL中的随机字符触发敏感词
-            String contentWithoutImages = request.getContent().replaceAll("\\[img:.*?\\]", "");
-            if (StringUtils.hasText(contentWithoutImages)) {
-                sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(contentWithoutImages));
+            // 过滤掉图片标签 [img:...] 和格式化标签后再进行敏感词检测
+            String contentCleaned = request.getContent()
+                    .replaceAll("\\[img:.*?\\]", "")
+                    .replaceAll("\\[/?(b|i|quote)\\]", "");
+            if (StringUtils.hasText(contentCleaned)) {
+                sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(contentCleaned));
+            }
+        }
+        if (request.getTags() != null && !request.getTags().isEmpty()) {
+            for (String tagName : request.getTags()) {
+                if (org.springframework.util.StringUtils.hasText(tagName)) {
+                    sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(tagName));
+                }
             }
         }
         
@@ -204,16 +212,24 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
 
-        // 敏感词检测
         List<String> sensitiveWords = new ArrayList<>();
         if (StringUtils.hasText(request.getTitle())) {
             sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(request.getTitle()));
         }
         if (request.getContent() != null && StringUtils.hasText(request.getContent())) {
-            // 过滤掉图片标签 [img:...] 后再进行敏感词检测
-            String contentWithoutImages = request.getContent().replaceAll("\\[img:.*?\\]", "");
-            if (StringUtils.hasText(contentWithoutImages)) {
-                sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(contentWithoutImages));
+            // 过滤掉图片标签 [img:...] 和格式化标签后再进行敏感词检测
+            String contentCleaned = request.getContent()
+                    .replaceAll("\\[img:.*?\\]", "")
+                    .replaceAll("\\[/?(b|i|quote)\\]", "");
+            if (StringUtils.hasText(contentCleaned)) {
+                sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(contentCleaned));
+            }
+        }
+        if (request.getTags() != null && !request.getTags().isEmpty()) {
+            for (String tagName : request.getTags()) {
+                if (org.springframework.util.StringUtils.hasText(tagName)) {
+                    sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(tagName));
+                }
             }
         }
 
@@ -506,26 +522,57 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
             }
         }
 
-        // 排序
-        if ("hot".equals(request.getSortBy())) {
-            wrapper.orderByDesc(Post::getIsPinned)
-                   .orderByDesc(Post::getHotScore);
-        } else if ("like".equals(request.getSortBy())) {
-            wrapper.orderByDesc(Post::getIsPinned)
-                   .orderByDesc(Post::getLikeCount);
-        } else if ("random".equals(request.getSortBy())) {
-            // 随机推荐，不优先置顶，纯随机
-            wrapper.last("ORDER BY RAND()");
-        } else {
-            // 如果是版区筛选，优先显示置顶
-            if (StringUtils.hasText(request.getSection())) {
-                wrapper.orderByDesc(Post::getIsPinned);
-                // 版区默认展示：除了置顶，其他按热度（或随机）
-                // 用户需求："除了置顶的作品，其他的随机、热度等方式展示"
-                // 这里使用热度作为默认排序，保证内容质量
-                wrapper.orderByDesc(Post::getHotScore);
-            } else {
+        // 排序逻辑
+        boolean isFollowing = Boolean.TRUE.equals(request.getOnlyFollowed());
+        boolean isAllRecommendation = !StringUtils.hasText(request.getSection()) && !isFollowing;
+        boolean excludePinned = Boolean.TRUE.equals(request.getExcludePinned());
+
+        // 如果需要排除置顶作品
+        if (excludePinned) {
+            wrapper.eq(Post::getIsPinned, 0);
+        }
+        
+        // 1. 关注列表：强制按时间倒序
+        if (isFollowing) {
+            wrapper.orderByDesc(Post::getCreatedAt);
+        } 
+        // 2. 全部推荐：不置顶，支持热门/最新
+        else if (isAllRecommendation) {
+            if ("hot".equals(request.getSortBy())) {
+                // 热门排序：基于热度分和时间衰减 (Gravity Formula)
+                // Score = (hot_score + 1) / (hours_since_publish + 2)^1.5
+                wrapper.last("ORDER BY (hot_score / POW(TIMESTAMPDIFF(HOUR, created_at, NOW()) + 2, 1.5)) DESC");
+            } else if ("newest".equals(request.getSortBy()) || "time".equals(request.getSortBy())) {
                 wrapper.orderByDesc(Post::getCreatedAt);
+            } else {
+                // 默认按最新
+                wrapper.orderByDesc(Post::getCreatedAt);
+            }
+        }
+        // 3. 具体版块：支持热门/最新
+        else {
+            if ("hot".equals(request.getSortBy())) {
+                 // 热门排序：同样使用时间衰减算法，防止霸榜
+                 String sql = "ORDER BY ";
+                 if (!excludePinned) {
+                     sql += "is_pinned DESC, ";
+                 }
+                 sql += "(hot_score / POW(TIMESTAMPDIFF(HOUR, created_at, NOW()) + 2, 1.5)) DESC";
+                 wrapper.last(sql);
+            } else if ("like".equals(request.getSortBy())) {
+                if (!excludePinned) wrapper.orderByDesc(Post::getIsPinned);
+                wrapper.orderByDesc(Post::getLikeCount);
+            } else if ("newest".equals(request.getSortBy()) || "time".equals(request.getSortBy())) {
+                if (!excludePinned) wrapper.orderByDesc(Post::getIsPinned);
+                wrapper.orderByDesc(Post::getCreatedAt);
+            } else {
+                // 版区默认按热度（带衰减）
+                 String sql = "ORDER BY ";
+                 if (!excludePinned) {
+                     sql += "is_pinned DESC, ";
+                 }
+                 sql += "(hot_score / POW(TIMESTAMPDIFF(HOUR, created_at, NOW()) + 2, 1.5)) DESC";
+                 wrapper.last(sql);
             }
         }
 
@@ -796,16 +843,24 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
             post.setHotScore(0L);
         }
         
-        // 敏感词检测
         List<String> sensitiveWords = new ArrayList<>();
         if (request.getTitle() != null && StringUtils.hasText(request.getTitle())) {
             sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(request.getTitle()));
         }
         if (request.getContent() != null && StringUtils.hasText(request.getContent())) {
-            // 过滤掉图片标签 [img:...] 后再进行敏感词检测
-            String contentWithoutImages = request.getContent().replaceAll("\\[img:.*?\\]", "");
-            if (StringUtils.hasText(contentWithoutImages)) {
-                sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(contentWithoutImages));
+            // 过滤掉图片标签 [img:...] 和格式化标签后再进行敏感词检测
+            String contentCleaned = request.getContent()
+                    .replaceAll("\\[img:.*?\\]", "")
+                    .replaceAll("\\[/?(b|i|quote)\\]", "");
+            if (StringUtils.hasText(contentCleaned)) {
+                sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(contentCleaned));
+            }
+        }
+        if (request.getTags() != null && !request.getTags().isEmpty()) {
+            for (String tagName : request.getTags()) {
+                if (org.springframework.util.StringUtils.hasText(tagName)) {
+                    sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(tagName));
+                }
             }
         }
 

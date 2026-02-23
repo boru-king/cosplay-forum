@@ -1,11 +1,11 @@
 <template>
   <div class="comment-section">
     <div class="section-header">
-      <h3>全部评论 <span class="comment-count">({{ total }})</span></h3>
+      <h3>全部评论 <span class="comment-count">({{ displayTotal }})</span></h3>
     </div>
     
     <!-- 评论表单 -->
-    <div class="comment-form-wrapper">
+    <div class="comment-form-wrapper" ref="commentFormRef">
       <div v-if="userStore.token" class="comment-input-area">
         <div class="avatar-col">
           <el-avatar :src="userStore.userInfo?.avatar" :size="40">
@@ -73,7 +73,9 @@
           
           <div class="content-col">
             <div class="user-info-row">
-              <span class="username">{{ comment.nickname || comment.username }}</span>
+              <span class="username" @click="goUserProfile(comment.userId)">
+                {{ comment.nickname || comment.username }}
+              </span>
               <el-tag v-if="comment.userId === postAuthorId" size="small" type="danger" effect="plain" class="author-badge">楼主</el-tag>
               <span class="meta-info">
                 <span class="floor" v-if="comment.floor">#{{ comment.floor }}</span>
@@ -140,7 +142,7 @@
             <!-- 楼中楼回复列表 -->
             <div v-if="comment.replies && comment.replies.length > 0" class="sub-comments-container">
               <CommentReplies
-                :replies="comment.replies"
+                :replies="getVisibleReplies(comment)"
                 :reply-to="replyTo"
                 :reply-content="replyContent"
                 :mentioned-users="mentionedUsers"
@@ -154,21 +156,70 @@
                 @report="handleReport"
                 @update:reply-content="replyContent = $event; handleReplyInput()"
               />
+              <div 
+                v-if="comment.replies.length > 2" 
+                class="more-replies"
+                @click="toggleReplies(comment)"
+              >
+                <span v-if="(comment.visibleReplyCount || Math.min(2, comment.replies.length)) < comment.replies.length">
+                  查看更多回复（剩余 {{ comment.replies.length - (comment.visibleReplyCount || Math.min(2, comment.replies.length)) }} 条）
+                </span>
+                <span v-else>
+                  收起回复
+                </span>
+              </div>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- 分页 -->
-      <div class="pagination-wrapper" v-if="total > pageSize">
-        <el-pagination
-          v-model:current-page="currentPage"
-          :page-size="pageSize"
-          :total="total"
-          layout="prev, pager, next"
-          background
-          @current-change="handlePageChange"
-        />
+      <!-- 查看更多评论 -->
+      <div 
+        class="pagination-wrapper" 
+        v-if="hasMoreComments && comments.length > 0 && !loading"
+      >
+        <el-button type="primary" link @click="handleLoadMoreComments">
+          查看更多评论（剩余 {{ total - comments.length }} 条）
+        </el-button>
+      </div>
+    </div>
+
+    <!-- 悬浮评论栏 -->
+    <div class="sticky-comment-bar" v-if="userStore.token && showStickyBar">
+      <div class="sticky-bar-content">
+        <div class="sticky-mentioned" v-if="mentionedUsers.length > 0">
+          <span class="label">已@: </span>
+          <el-tag
+            v-for="user in mentionedUsers"
+            :key="user"
+            size="small"
+            type="info"
+            closable
+            @close="removeMention(user)"
+          >
+            {{ user }}
+          </el-tag>
+        </div>
+        <div class="sticky-input-row">
+          <el-input
+            v-model="commentContent"
+            type="text"
+            placeholder="发一条友善的评论..."
+            maxlength="1000"
+            @input="handleCommentInput"
+            class="sticky-input"
+            @keyup.enter="handleSubmit"
+          >
+            <template #prepend>
+              <el-avatar :src="userStore.userInfo?.avatar" :size="24">
+                {{ userStore.userInfo?.nickname?.charAt(0) || userStore.userInfo?.username?.charAt(0) }}
+              </el-avatar>
+            </template>
+          </el-input>
+          <el-button type="primary" @click="handleSubmit" :loading="loading" round>
+            发布
+          </el-button>
+        </div>
       </div>
     </div>
 
@@ -201,7 +252,8 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { ref, watch, computed, onMounted, onUnmounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { commentApi } from '@/api/comment'
 import { createReport } from '@/api/report'
@@ -218,21 +270,52 @@ const props = defineProps({
   postAuthorId: {
     type: Number,
     default: null
+  },
+  totalCount: {
+    type: Number,
+    default: -1
   }
 })
 
 const userStore = useUserStore()
+const router = useRouter()
 
 const comments = ref([])
 const total = ref(0)
+const displayTotal = computed(() => {
+  return props.totalCount >= 0 ? props.totalCount : total.value
+})
 const currentPage = ref(1)
 const pageSize = ref(10)
+const pageStep = 10
 const loading = ref(false)
 
 const commentContent = ref('')
 const replyTo = ref(null)
 const replyContent = ref('')
 const mentionedUsers = ref([])
+const replyVisibleCountMap = ref({})
+const commentFormRef = ref(null)
+const showStickyBar = ref(false)
+let observer = null
+
+onMounted(() => {
+  if (commentFormRef.value) {
+    observer = new IntersectionObserver(([entry]) => {
+      // 当评论框不可见（或可见比例很低）时，显示悬浮条
+      showStickyBar.value = !entry.isIntersecting
+    }, {
+      threshold: 0.1 // 当评论框进入/离开视口 10% 时触发
+    })
+    observer.observe(commentFormRef.value)
+  }
+})
+
+onUnmounted(() => {
+  if (observer) {
+    observer.disconnect()
+  }
+})
 
 // 举报相关
 const reportDialogVisible = ref(false)
@@ -316,21 +399,27 @@ const removeMention = (user) => {
   }
 }
 
+const hasMoreComments = computed(() => {
+  return pageSize.value < total.value
+})
+
 const loadComments = async () => {
   loading.value = true
   try {
     const result = await commentApi.getComments(props.postId, {
-      page: currentPage.value,
+      page: 1,
       pageSize: pageSize.value
     })
     
     const rawComments = result.records || []
     
-    // 拍平每个评论的回复
     rawComments.forEach(comment => {
       if (comment.replies && comment.replies.length > 0) {
         comment.replies = flattenReplies(comment.replies)
       }
+      const savedCount = replyVisibleCountMap.value[comment.id]
+      const baseCount = Math.min(2, comment.replies ? comment.replies.length : 0)
+      comment.visibleReplyCount = savedCount || baseCount
     })
     
     comments.value = rawComments
@@ -460,8 +549,10 @@ const handleCancel = () => {
   commentContent.value = ''
 }
 
-const handlePageChange = (page) => {
-  currentPage.value = page
+const handleLoadMoreComments = () => {
+  if (loading.value) return
+  if (!hasMoreComments.value) return
+  pageSize.value += pageStep
   loadComments()
 }
 
@@ -488,12 +579,41 @@ const formatCommentContent = (content) => {
   return content.replace(/@([\w\u4e00-\u9fa5]+)/g, '<span style="color: #409EFF; font-weight: 500;">@$1</span>')
 }
 
+const getVisibleReplies = (comment) => {
+  if (!comment.replies || comment.replies.length === 0) return []
+  const count = comment.visibleReplyCount || Math.min(2, comment.replies.length)
+  return comment.replies.slice(0, count)
+}
+
+const toggleReplies = (comment) => {
+  if (!comment.replies || comment.replies.length === 0) return
+  const totalReplies = comment.replies.length
+  
+  let current = comment.visibleReplyCount || Math.min(2, totalReplies)
+  
+  if (current >= totalReplies) {
+    current = Math.min(2, totalReplies)
+  } else {
+    current = Math.min(current + 10, totalReplies)
+  }
+  
+  comment.visibleReplyCount = current
+  replyVisibleCountMap.value[comment.id] = current
+}
+
+const goUserProfile = (userId) => {
+  if (!userId) return
+  router.push(`/user/${userId}`)
+}
+
 const emit = defineEmits(['comment-added', 'comment-deleted'])
 
 // 监听postId变化，重新加载评论
 watch(() => props.postId, () => {
   if (props.postId) {
     currentPage.value = 1
+    pageSize.value = pageStep
+    replyVisibleCountMap.value = {}
     loadComments()
   }
 }, { immediate: true })
@@ -700,6 +820,17 @@ watch(() => props.postId, () => {
   margin-top: 12px;
 }
 
+.more-replies {
+  margin-top: 8px;
+  font-size: 13px;
+  color: #409eff;
+  cursor: pointer;
+}
+
+.more-replies:hover {
+  text-decoration: underline;
+}
+
 .inline-reply-form {
   margin: 12px 0;
   padding: 16px;
@@ -726,5 +857,56 @@ watch(() => props.postId, () => {
 
 .danger-text {
   color: #f56c6c;
+}
+
+.report-reasons .el-radio {
+  margin-right: 0;
+  width: 100%;
+}
+
+.sticky-comment-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: #fff;
+  padding: 12px 24px;
+  box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.05);
+  z-index: 100;
+  animation: slideUp 0.3s ease;
+  display: flex;
+  justify-content: center;
+}
+
+.sticky-bar-content {
+  width: 100%;
+  max-width: 800px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sticky-mentioned {
+  font-size: 12px;
+  color: #909399;
+}
+
+.sticky-input-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sticky-input {
+  flex: 1;
+}
+
+@keyframes slideUp {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
 }
 </style>

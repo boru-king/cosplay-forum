@@ -9,7 +9,7 @@
     <relativePath/>
   </parent>
 
-  <groupId>com.cosforum</groupId>
+  <groupId>com.cosforum</groupId> 
   <artifactId>cos-forum</artifactId>
   <version>1.0.0</version>
   <packaging>jar</packaging>

@@ -571,7 +571,14 @@ onMounted(() => {
 const truncateText = (text, maxLen) => {
   if (!text) return ''
   // 移除 [img:...] 格式的图片标签
-  const cleanText = text.replace(/\[img:.*?\]/g, '')
+  let cleanText = text.replace(/\[img:.*?\]/g, '')
+  
+  // 移除格式化标签 [b], [i], [quote] 等
+  cleanText = cleanText
+    .replace(/\[\/?b\]/g, '')
+    .replace(/\[\/?i\]/g, '')
+    .replace(/\[\/?quote\]/g, '')
+    
   return cleanText.length > maxLen ? cleanText.slice(0, maxLen) + '...' : cleanText
 }
 

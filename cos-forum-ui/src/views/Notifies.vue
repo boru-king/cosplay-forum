@@ -49,6 +49,15 @@
               >
                 <el-icon class="mr-1"><Check /></el-icon> 全部已读
               </el-button>
+              <el-button
+                v-if="pagination.total > 0"
+                type="danger"
+                plain
+                size="default"
+                @click="clearAllNotifies"
+              >
+                清空消息
+              </el-button>
             </div>
           </div>
 
@@ -151,7 +160,7 @@
 <script setup>
 import { ref, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { 
   Bell, Message, Menu, Check, Right, 
   ChatDotRound, Star, Warning, InfoFilled, 
@@ -242,6 +251,34 @@ const markAllAsRead = async () => {
   } catch (error) {
     console.error('标记全部已读失败:', error)
     ElMessage.error('标记全部已读失败')
+  }
+}
+
+const clearAllNotifies = async () => {
+  if (!pagination.value.total) {
+    return
+  }
+  try {
+    await ElMessageBox.confirm(
+      '确定要清空所有消息吗？此操作不可恢复！',
+      '清空消息',
+      {
+        confirmButtonText: '清空',
+        cancelButtonText: '取消',
+        type: 'warning',
+        confirmButtonClass: 'el-button--danger'
+      }
+    )
+    await notifyApi.clearAll()
+    ElMessage.success('消息已清空')
+    notifies.value = []
+    pagination.value.total = 0
+    unreadCount.value = 0
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') {
+      console.error('清空消息失败:', error)
+      ElMessage.error('清空消息失败')
+    }
   }
 }
 
