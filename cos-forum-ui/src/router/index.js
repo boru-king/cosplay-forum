@@ -8,6 +8,12 @@ const routes = [
     meta: { title: '首页' }
   },
   {
+    path: '/search/users',
+    name: 'SearchUsers',
+    component: () => import('@/views/SearchUsers.vue'),
+    meta: { title: '用户搜索' }
+  },
+  {
     path: '/login',
     name: 'Login',
     component: () => import('@/views/Login.vue'),

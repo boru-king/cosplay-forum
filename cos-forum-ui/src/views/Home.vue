@@ -96,6 +96,26 @@
                   class="filter-alert"
                 />
               </div>
+              
+              <div v-if="route.query.keyword && userResults.length > 0" class="user-search-section">
+                <div class="user-section-header">
+                  <span class="title">相关用户</span>
+                  <el-link type="primary" @click="router.push(`/search/users?keyword=${route.query.keyword}`)">查看全部</el-link>
+                </div>
+                <div class="user-cards">
+                  <div v-for="u in userResults" :key="u.id" class="user-card" @click="router.push(`/user/${u.id}`)">
+                    <el-avatar :src="u.avatar" :size="48" />
+                    <div class="info">
+                      <div class="name">{{ u.nickname || u.username }}</div>
+                      <div class="intro" v-if="u.intro">{{ truncateText(u.intro, 36) }}</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div v-else-if="route.query.keyword" class="user-search-empty">
+                未找到相关用户
+                <el-link type="primary" @click="router.push(`/search/users?keyword=${route.query.keyword}`)">尝试查看全部</el-link>
+              </div>
 
               <PostList 
                 :key="listKey"  
@@ -243,6 +263,7 @@ import request from '@/utils/request'
 import { notifyApi } from '@/api/notify'
 import { followApi } from '@/api/follow'
 import { postApi } from '@/api/post' // 假设有 postApi
+import { adminApi } from '@/api/admin'
 import { 
   Compass, CollectionTag, MagicStick, Brush, Ticket, 
   ChatDotSquare, EditPen, Bell, User, Star, Setting,
@@ -252,6 +273,8 @@ import {
 const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
+const userResults = ref([])
+const loadingUsers = ref(false)
 
 const unreadCount = ref(0)
 let unreadCountTimer = null
@@ -357,10 +380,12 @@ const queryParams = computed(() => {
     params.tags = [route.query.tag]
   }
   
+  // 关注页仅显示已关注用户的作品
   if (activeTab.value === 'follow') {
     params.onlyFollowed = true
     params.excludePinned = true // 关注页不需要置顶
-  } else if (activeTab.value !== 'all' && !route.query.tag) {
+  // 在具体版块页且没有关键词/标签筛选时，限定版块并排除置顶（置顶单独区域展示）
+  } else if (activeTab.value !== 'all' && !route.query.tag && !route.query.keyword) {
     // 当存在标签筛选时，不限制版块，确保热门标签在任何版块下都能显示内容
     params.section = activeTab.value
     // 在具体版块页，因为我们在上方单独展示了置顶作品，所以主列表排除置顶
@@ -440,6 +465,61 @@ watch(() => route.query.tag, (newTag) => {
     listKey.value++ // 刷新列表
   }
 })
+
+// 有关键词搜索时，统一切换到“全部推荐”，避免版块过滤导致漏检
+watch(() => route.query.keyword, (kw) => {
+  if (kw) {
+    activeTab.value = 'all'
+    listKey.value++
+  }
+})
+
+const loadUserSearch = async () => {
+  if (!route.query.keyword) {
+    userResults.value = []
+    return
+  }
+  loadingUsers.value = true
+  try {
+    const kw = String(route.query.keyword).trim().replace(/\s+/g, '')
+    const tasks = [
+      request.get('/auth/users/search', { params: { keyword: kw, page: 1, pageSize: 8 } })
+    ]
+    if (isAdmin.value) {
+      tasks.push(adminApi.getUserList({ page: 1, pageSize: 8, keyword: kw }))
+    }
+    const results = await Promise.allSettled(tasks)
+    const list = []
+    for (const r of results) {
+      if (r.status === 'fulfilled' && r.value?.records?.length) {
+        list.push(...r.value.records)
+      }
+    }
+    // 去重
+    const seen = new Set()
+    userResults.value = list.filter(u => {
+      const id = u.id
+      if (seen.has(id)) return false
+      seen.add(id)
+      return true
+    })
+  } catch (e) {
+    userResults.value = []
+  } finally {
+    loadingUsers.value = false
+  }
+}
+
+const truncateText = (text, max) => {
+  if (!text) return ''
+  const s = String(text)
+  return s.length > max ? s.slice(0, max) + '...' : s
+}
+
+watch(() => route.query.keyword, () => {
+  loadUserSearch()
+})
+loadUserSearch()
 </script>
 
 <style scoped>
@@ -506,6 +586,49 @@ watch(() => route.query.tag, (newTag) => {
 
 .filter-alert {
   margin: 0;
+}
+ 
+.user-search-section {
+  margin-bottom: 16px;
+  background: var(--bg-surface);
+  border-radius: var(--radius-md);
+  padding: 12px 16px;
+  box-shadow: var(--shadow-sm);
+}
+.user-section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.user-section-header .title {
+  font-weight: 600;
+}
+.user-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+.user-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--border-color-lighter);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.user-card .info .name {
+  font-weight: 500;
+}
+.user-card .info .intro {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.user-search-empty {
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  color: var(--text-secondary);
 }
 
 /* 置顶作品区域 */
@@ -629,7 +752,7 @@ watch(() => route.query.tag, (newTag) => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  margin-top: -32px;
+  margin-top: -24px;
   position: relative;
   z-index: 1;
 }
@@ -656,9 +779,10 @@ watch(() => route.query.tag, (newTag) => {
 
 .user-stats-row {
   display: flex;
-  justify-content: space-around;
+  justify-content: space-between;
+  gap: 16px;
   margin: 20px 0;
-  padding: 0 10px;
+  padding: 0 16px;
 }
 
 .stat-item {
@@ -709,13 +833,14 @@ watch(() => route.query.tag, (newTag) => {
   margin-top: 16px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
 }
 
 .user-menu-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
+  gap: 12px;
+  padding: 0 8px 12px;
 }
 
 .menu-item {
