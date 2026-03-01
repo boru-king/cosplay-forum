@@ -6,11 +6,9 @@ import com.cosforum.common.ErrorCode;
 import com.cosforum.common.exception.BusinessException;
 import com.cosforum.dto.*;
 import com.cosforum.entity.Post;
-import com.cosforum.entity.PostLike;
 import com.cosforum.entity.FavoriteItem;
 import com.cosforum.entity.User;
 import com.cosforum.mapper.PostMapper;
-import com.cosforum.mapper.PostLikeMapper;
 import com.cosforum.mapper.FavoriteItemMapper;
 import com.cosforum.mapper.UserMapper;
 import com.cosforum.security.JwtUtil;
@@ -37,7 +35,6 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
     private final JwtUtil jwtUtil;
     private final RoleService roleService;
     private final PostMapper postMapper;
-    private final PostLikeMapper postLikeMapper;
     private final FavoriteItemMapper favoriteItemMapper;
     private final FavoriteFolderService favoriteFolderService;
     private final SensitiveWordFilter sensitiveWordFilter;
@@ -47,7 +44,6 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
             JwtUtil jwtUtil,
             RoleService roleService,
             PostMapper postMapper,
-            PostLikeMapper postLikeMapper,
             FavoriteItemMapper favoriteItemMapper,
             FavoriteFolderService favoriteFolderService,
             SensitiveWordFilter sensitiveWordFilter) {
@@ -55,7 +51,6 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
         this.jwtUtil = jwtUtil;
         this.roleService = roleService;
         this.postMapper = postMapper;
-        this.postLikeMapper = postLikeMapper;
         this.favoriteItemMapper = favoriteItemMapper;
         this.favoriteFolderService = favoriteFolderService;
         this.sensitiveWordFilter = sensitiveWordFilter;

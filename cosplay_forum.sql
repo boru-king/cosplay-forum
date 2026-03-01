@@ -52,38 +52,6 @@ LOCK TABLES `appeal` WRITE;
 UNLOCK TABLES;
 
 --
--- Table structure for table `audit_log`
---
-
-DROP TABLE IF EXISTS `audit_log`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `audit_log` (
-  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `target_type` varchar(32) NOT NULL,
-  `target_id` bigint unsigned NOT NULL,
-  `action` varchar(32) NOT NULL,
-  `result` varchar(32) NOT NULL,
-  `reason` varchar(255) DEFAULT NULL,
-  `admin_id` bigint unsigned DEFAULT NULL,
-  `snapshot` json DEFAULT NULL,
-  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  PRIMARY KEY (`id`),
-  KEY `idx_target` (`target_type`,`target_id`),
-  KEY `idx_admin` (`admin_id`,`created_at`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
-
---
--- Dumping data for table `audit_log`
---
-
-LOCK TABLES `audit_log` WRITE;
-/*!40000 ALTER TABLE `audit_log` DISABLE KEYS */;
-/*!40000 ALTER TABLE `audit_log` ENABLE KEYS */;
-UNLOCK TABLES;
-
---
 -- Table structure for table `comment`
 --
 
@@ -146,34 +114,6 @@ LOCK TABLES `comment_like` WRITE;
 UNLOCK TABLES;
 
 --
--- Table structure for table `config`
---
-
-DROP TABLE IF EXISTS `config`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `config` (
-  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `cfg_key` varchar(128) NOT NULL,
-  `cfg_value` text,
-  `description` varchar(255) DEFAULT NULL,
-  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_cfg_key` (`cfg_key`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
-
---
--- Dumping data for table `config`
---
-
-LOCK TABLES `config` WRITE;
-/*!40000 ALTER TABLE `config` DISABLE KEYS */;
-/*!40000 ALTER TABLE `config` ENABLE KEYS */;
-UNLOCK TABLES;
-
---
 -- Table structure for table `favorite_folder`
 --
 
@@ -228,42 +168,6 @@ CREATE TABLE `favorite_item` (
 LOCK TABLES `favorite_item` WRITE;
 /*!40000 ALTER TABLE `favorite_item` DISABLE KEYS */;
 /*!40000 ALTER TABLE `favorite_item` ENABLE KEYS */;
-UNLOCK TABLES;
-
---
--- Table structure for table `media`
---
-
-DROP TABLE IF EXISTS `media`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `media` (
-  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `url` varchar(255) NOT NULL,
-  `type` varchar(32) NOT NULL,
-  `size` bigint DEFAULT NULL,
-  `width` int DEFAULT NULL,
-  `height` int DEFAULT NULL,
-  `user_id` bigint unsigned DEFAULT NULL,
-  `post_id` bigint unsigned DEFAULT NULL,
-  `hash` varchar(128) DEFAULT NULL,
-  `storage` varchar(32) NOT NULL DEFAULT 'local',
-  `status` tinyint NOT NULL DEFAULT '0',
-  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  PRIMARY KEY (`id`),
-  KEY `idx_post` (`post_id`),
-  KEY `idx_user` (`user_id`),
-  KEY `idx_hash` (`hash`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
-
---
--- Dumping data for table `media`
---
-
-LOCK TABLES `media` WRITE;
-/*!40000 ALTER TABLE `media` DISABLE KEYS */;
-/*!40000 ALTER TABLE `media` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --
@@ -613,7 +517,7 @@ CREATE TABLE `sensitive_word` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_word` (`word`),
   KEY `idx_hit` (`hit_count`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='敏感词库';
+) ENGINE=InnoDB AUTO_INCREMENT=9 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='敏感词库';
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -622,32 +526,8 @@ CREATE TABLE `sensitive_word` (
 
 LOCK TABLES `sensitive_word` WRITE;
 /*!40000 ALTER TABLE `sensitive_word` DISABLE KEYS */;
+INSERT INTO `sensitive_word` VALUES (5,'嘉年华',1,'2026-03-01 14:04:56.369'),(6,'身份证',1,'2026-03-01 14:04:56.375'),(7,'谢安',1,'2026-03-01 14:04:56.378'),(8,'3公',1,'2026-03-01 14:04:56.382');
 /*!40000 ALTER TABLE `sensitive_word` ENABLE KEYS */;
-UNLOCK TABLES;
-
---
--- Table structure for table `stats_daily`
---
-
-DROP TABLE IF EXISTS `stats_daily`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `stats_daily` (
-  `stat_date` date NOT NULL,
-  `metric` varchar(64) NOT NULL,
-  `value` bigint NOT NULL DEFAULT '0',
-  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  PRIMARY KEY (`stat_date`,`metric`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
-
---
--- Dumping data for table `stats_daily`
---
-
-LOCK TABLES `stats_daily` WRITE;
-/*!40000 ALTER TABLE `stats_daily` DISABLE KEYS */;
-/*!40000 ALTER TABLE `stats_daily` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --
@@ -774,7 +654,7 @@ CREATE TABLE `user` (
 
 LOCK TABLES `user` WRITE;
 /*!40000 ALTER TABLE `user` DISABLE KEYS */;
-INSERT INTO `user` VALUES (1,'adfd','123@qq.com','$2a$10$x3IN3fLWNgF/d3XG6.eDuekERx7cmraIjXke8YbKb9xFy7SX2/cf.','haha','http://localhost:8080/uploads/5dc235d3-d2de-40aa-a048-05276537583b.jpg','dsfdfsfdsfdf<!--HOMEPAGE_CONFIG:{\"themeColor\":\"#409EFF\",\"layout\":\"default\",\"showStats\":true,\"showTags\":true,\"showRecentPosts\":true,\"showFavorites\":true}-->',0,'2019-01-14','[]',0,'0:0:0:0:0:0:0:1','2026-02-12 18:42:49.770','2026-01-16 18:26:57.088','2026-01-16 18:26:57.088',0,NULL),(2,'zeng','111@qq.com','$2a$10$aGnYfTaarnzMTuw5z9KpPe9V4n/RjCS/0a1TzLXM6QtyFHmmGzKyq','泡泡茶壶','http://localhost:8080/uploads/8969f491-0b81-40bd-8168-f1df966a40d6.jpg','我是',1,'2026-01-26','[\"咒术回战\", \"甜美\", \"酷炫\"]',0,'0:0:0:0:0:0:0:1','2026-02-23 17:26:24.693','2026-01-17 16:17:22.420','2026-01-17 16:17:22.420',0,'{\"themeColor\":\"#cb118a\",\"layout\":\"default\",\"showStats\":true,\"showTags\":true,\"showRecentPosts\":true,\"showFavorites\":true}'),(3,'admin','admin@cosforum.com','$2a$10$5ZEjrOkeubbabuJuURbZ4.Y6rS2AipV5KS5jWGb0Ds6rl2s1u6xYO','管理员','http://localhost:8080/uploads/bdc48f1e-4499-4ee3-bf07-03854406e7d4.jpg','我是管理员\n',1,'1990-01-01','[\"管理员\", \"二次元\", \"原神\", \"44\"]',0,'0:0:0:0:0:0:0:1','2026-02-23 18:30:43.028','2026-01-17 17:21:06.238','2026-01-17 17:40:04.885',0,'{\"themeColor\":\"#e49bd2\",\"layout\":\"default\",\"showStats\":true,\"showTags\":true,\"showRecentPosts\":true,\"showFavorites\":true}'),(4,'moderator','moderator@cosforum.com','$2a$10$5ZEjrOkeubbabuJuURbZ4.Y6rS2AipV5KS5jWGb0Ds6rl2s1u6xYO','版主小助手','http://localhost:8080/uploads/416afdf8-068a-4a08-b0f9-4713e2d35b40.jpg','内容审核版主',2,'1992-05-15','[\"版主\", \"审核\"]',0,NULL,NULL,'2026-01-17 17:21:06.238','2026-01-23 18:47:03.244',0,NULL),(5,'user1','user1@cosforum.com','$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy','Cosplay爱好者1','https://via.placeholder.com/100','热爱Cosplay的二次元爱好者',1,'1995-03-20','[\"Cosplay\", \"二次元\", \"摄影\"]',0,NULL,NULL,'2026-01-17 17:21:06.238','2026-01-17 17:21:06.238',0,NULL),(6,'user2','user2@cosforum.com','$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy','Cosplay爱好者2','https://via.placeholder.com/100','专业Cosplay摄影师',2,'1993-07-10','[\"Cosplay\", \"摄影\", \"后期\"]',0,NULL,NULL,'2026-01-17 17:21:06.238','2026-01-17 17:21:06.238',0,NULL),(7,'user3','user3@cosforum.com','$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy','Cosplay爱好者3','https://via.placeholder.com/100','喜欢角色扮演',1,'1998-11-25','[\"Cosplay\", \"角色扮演\"]',0,NULL,NULL,'2026-01-17 17:21:06.238','2026-01-17 17:21:06.238',0,NULL),(8,'user4','user4@cosforum.com','$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy','Cosplay爱好者4','https://via.placeholder.com/100','二次元文化传播者',2,'1996-09-05','[\"二次元\", \"Cosplay\", \"动漫\"]',0,NULL,NULL,'2026-01-17 17:21:06.238','2026-01-17 17:21:06.238',0,NULL),(9,'user5','user5@cosforum.com','$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy','Cosplay爱好者5','https://via.placeholder.com/100','妆造师',1,'1994-12-30','[\"妆造\", \"Cosplay\", \"美妆\"]',0,NULL,NULL,'2026-01-17 17:21:06.238','2026-01-17 17:21:06.238',0,NULL),(10,'abcd','1234@qq.com','$2a$10$BERJy68XwzclKpKJB0bGG.jG7ByLO5UkOH8x9UGFxtY3wq.4Ena8.','曾博儒',NULL,NULL,0,NULL,NULL,0,NULL,NULL,'2026-01-28 13:12:18.727','2026-01-28 13:12:18.727',0,NULL),(11,'jack','123456@qq.com','$2a$10$CQkdpIgB1s2CEpeZxe1kGueqYFPRKeduFUK0Ap2s0O6nfFnxNoljm','jack',NULL,NULL,0,NULL,NULL,0,'0:0:0:0:0:0:0:1','2026-02-04 16:25:20.596','2026-02-04 16:25:11.535','2026-02-04 16:25:11.535',0,NULL),(12,'abcde','123455@qq.com','$2a$10$gFG7nZfaBb6mJ16oApYjKOAO2Ojv0IzvfAHiUW0Y2Ev5miK3eDZ.e','哈哈哈',NULL,NULL,0,NULL,NULL,0,NULL,NULL,'2026-02-06 21:28:49.192','2026-02-06 21:28:49.192',0,NULL),(13,'test1','1234567@qq.com','$2a$10$LwbLtinpXGYBRlJMgoGjQu1PFAVAFQ3Iu/IOriSzHyhW.FUvxev4m','哈哈哈','http://localhost:8080/uploads/b167558e-0f86-440b-9002-04d466d24553.jpg','塞萨登塞<!--HOMEPAGE_CONFIG:{\"themeColor\":\"#409EFF\",\"layout\":\"compact\",\"showStats\":false,\"showTags\":true,\"showRecentPosts\":true,\"showFavorites\":true}-->',1,'2026-02-04','[\"五条悟\", \"等腮红\"]',0,'0:0:0:0:0:0:0:1','2026-02-06 21:30:25.331','2026-02-06 21:30:14.649','2026-02-06 21:30:14.649',0,NULL),(14,'1746432509','12345@qq.com','$2a$10$v8pOEKzpn5YN3Qt/3U0zh.x2cGtiaYpVMqoDICXWxz5DU0GCzDXCS','欧尼酱','http://localhost:8080/uploads/avatar/d44fa79e-d015-4e3c-b6c0-21b239191279.png','',0,NULL,'[]',0,'0:0:0:0:0:0:0:1','2026-02-23 17:51:45.177','2026-02-23 17:27:44.295','2026-02-23 17:27:44.295',0,'{\"themeColor\":\"#409EFF\",\"layout\":\"default\",\"showStats\":true,\"showTags\":true,\"showRecentPosts\":true,\"showFavorites\":true,\"showEmail\":false}');
+INSERT INTO `user` VALUES (1,'adfd','123@qq.com','$2a$10$x3IN3fLWNgF/d3XG6.eDuekERx7cmraIjXke8YbKb9xFy7SX2/cf.','haha','http://localhost:8080/uploads/5dc235d3-d2de-40aa-a048-05276537583b.jpg','dsfdfsfdsfdf<!--HOMEPAGE_CONFIG:{\"themeColor\":\"#409EFF\",\"layout\":\"default\",\"showStats\":true,\"showTags\":true,\"showRecentPosts\":true,\"showFavorites\":true}-->',0,'2019-01-14','[]',0,'0:0:0:0:0:0:0:1','2026-02-12 18:42:49.770','2026-01-16 18:26:57.088','2026-01-16 18:26:57.088',0,NULL),(2,'zeng','111@qq.com','$2a$10$aGnYfTaarnzMTuw5z9KpPe9V4n/RjCS/0a1TzLXM6QtyFHmmGzKyq','泡泡茶壶','http://localhost:8080/uploads/8969f491-0b81-40bd-8168-f1df966a40d6.jpg','我是',1,'2026-01-26','[\"咒术回战\", \"甜美\", \"酷炫\"]',0,'0:0:0:0:0:0:0:1','2026-03-01 13:42:07.606','2026-01-17 16:17:22.420','2026-01-17 16:17:22.420',0,'{\"themeColor\":\"#cb118a\",\"layout\":\"default\",\"showStats\":true,\"showTags\":true,\"showRecentPosts\":true,\"showFavorites\":true}'),(3,'admin','admin@cosforum.com','$2a$10$5ZEjrOkeubbabuJuURbZ4.Y6rS2AipV5KS5jWGb0Ds6rl2s1u6xYO','管理员','http://localhost:8080/uploads/bdc48f1e-4499-4ee3-bf07-03854406e7d4.jpg','我是管理员\n',1,'1990-01-01','[\"管理员\", \"二次元\", \"原神\", \"44\"]',0,'0:0:0:0:0:0:0:1','2026-03-01 13:40:57.695','2026-01-17 17:21:06.238','2026-01-17 17:40:04.885',0,'{\"themeColor\":\"#e49bd2\",\"layout\":\"default\",\"showStats\":true,\"showTags\":true,\"showRecentPosts\":true,\"showFavorites\":true,\"showEmail\":true}'),(4,'moderator','moderator@cosforum.com','$2a$10$5ZEjrOkeubbabuJuURbZ4.Y6rS2AipV5KS5jWGb0Ds6rl2s1u6xYO','版主小助手','http://localhost:8080/uploads/416afdf8-068a-4a08-b0f9-4713e2d35b40.jpg','内容审核版主',2,'1992-05-15','[\"版主\", \"审核\"]',0,NULL,NULL,'2026-01-17 17:21:06.238','2026-01-23 18:47:03.244',0,NULL),(5,'user1','user1@cosforum.com','$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy','Cosplay爱好者1','https://via.placeholder.com/100','热爱Cosplay的二次元爱好者',1,'1995-03-20','[\"Cosplay\", \"二次元\", \"摄影\"]',0,NULL,NULL,'2026-01-17 17:21:06.238','2026-01-17 17:21:06.238',0,NULL),(6,'user2','user2@cosforum.com','$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy','Cosplay爱好者2','https://via.placeholder.com/100','专业Cosplay摄影师',2,'1993-07-10','[\"Cosplay\", \"摄影\", \"后期\"]',0,NULL,NULL,'2026-01-17 17:21:06.238','2026-01-17 17:21:06.238',0,NULL),(7,'user3','user3@cosforum.com','$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy','Cosplay爱好者3','https://via.placeholder.com/100','喜欢角色扮演',1,'1998-11-25','[\"Cosplay\", \"角色扮演\"]',0,NULL,NULL,'2026-01-17 17:21:06.238','2026-01-17 17:21:06.238',0,NULL),(8,'user4','user4@cosforum.com','$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy','Cosplay爱好者4','https://via.placeholder.com/100','二次元文化传播者',2,'1996-09-05','[\"二次元\", \"Cosplay\", \"动漫\"]',0,NULL,NULL,'2026-01-17 17:21:06.238','2026-01-17 17:21:06.238',0,NULL),(9,'user5','user5@cosforum.com','$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy','Cosplay爱好者5','https://via.placeholder.com/100','妆造师',1,'1994-12-30','[\"妆造\", \"Cosplay\", \"美妆\"]',0,NULL,NULL,'2026-01-17 17:21:06.238','2026-01-17 17:21:06.238',0,NULL),(10,'abcd','1234@qq.com','$2a$10$BERJy68XwzclKpKJB0bGG.jG7ByLO5UkOH8x9UGFxtY3wq.4Ena8.','曾博儒',NULL,NULL,0,NULL,NULL,0,NULL,NULL,'2026-01-28 13:12:18.727','2026-01-28 13:12:18.727',0,NULL),(11,'jack','123456@qq.com','$2a$10$CQkdpIgB1s2CEpeZxe1kGueqYFPRKeduFUK0Ap2s0O6nfFnxNoljm','jack',NULL,NULL,0,NULL,NULL,0,'0:0:0:0:0:0:0:1','2026-02-04 16:25:20.596','2026-02-04 16:25:11.535','2026-02-04 16:25:11.535',0,NULL),(12,'abcde','123455@qq.com','$2a$10$gFG7nZfaBb6mJ16oApYjKOAO2Ojv0IzvfAHiUW0Y2Ev5miK3eDZ.e','哈哈哈',NULL,NULL,0,NULL,NULL,0,NULL,NULL,'2026-02-06 21:28:49.192','2026-02-06 21:28:49.192',0,NULL),(13,'test1','1234567@qq.com','$2a$10$LwbLtinpXGYBRlJMgoGjQu1PFAVAFQ3Iu/IOriSzHyhW.FUvxev4m','哈哈哈','http://localhost:8080/uploads/b167558e-0f86-440b-9002-04d466d24553.jpg','塞萨登塞<!--HOMEPAGE_CONFIG:{\"themeColor\":\"#409EFF\",\"layout\":\"compact\",\"showStats\":false,\"showTags\":true,\"showRecentPosts\":true,\"showFavorites\":true}-->',1,'2026-02-04','[\"五条悟\", \"等腮红\"]',0,'0:0:0:0:0:0:0:1','2026-02-06 21:30:25.331','2026-02-06 21:30:14.649','2026-02-06 21:30:14.649',0,NULL),(14,'1746432509','12345@qq.com','$2a$10$v8pOEKzpn5YN3Qt/3U0zh.x2cGtiaYpVMqoDICXWxz5DU0GCzDXCS','欧尼酱','http://localhost:8080/uploads/avatar/d44fa79e-d015-4e3c-b6c0-21b239191279.png','',0,NULL,'[]',0,'0:0:0:0:0:0:0:1','2026-03-01 13:37:22.642','2026-02-23 17:27:44.295','2026-02-23 17:27:44.295',0,'{\"themeColor\":\"#409EFF\",\"layout\":\"default\",\"showStats\":true,\"showTags\":true,\"showRecentPosts\":true,\"showFavorites\":true,\"showEmail\":false}');
 /*!40000 ALTER TABLE `user` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -842,4 +722,4 @@ UNLOCK TABLES;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-02-23 18:32:39
+-- Dump completed on 2026-03-01 14:11:05

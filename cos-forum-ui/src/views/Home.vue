@@ -201,7 +201,7 @@
             
             <!-- 底部信息 -->
             <div class="footer-links">
-              <p>© 2024 Cosplay Forum</p>
+              <p>© 2026 Cosplay Forum</p>
               <p>Designed for Cosplayers</p>
               <p>
                 <el-link type="info" underline="hover" @click="router.push('/about')">关于我们</el-link> · 

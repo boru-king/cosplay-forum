@@ -14,7 +14,7 @@
           <div class="contact-item">
             <el-icon><Message /></el-icon>
             <strong>电子邮箱：</strong>
-            <span>support@cosplayforum.com</span>
+            <span>test@cosplayforum.com</span>
           </div>
 
           <div class="contact-item">
@@ -26,7 +26,7 @@
           <div class="contact-item">
             <el-icon><Phone /></el-icon>
             <strong>商务合作：</strong>
-            <span>business@cosplayforum.com</span>
+            <span>19120299802</span>
           </div>
 
           <h3>常见问题</h3>
