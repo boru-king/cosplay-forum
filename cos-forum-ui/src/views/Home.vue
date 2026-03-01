@@ -58,7 +58,7 @@
                 <el-collapse-item name="pinned">
                   <template #title>
                     <div class="pinned-header">
-                      <el-icon class="pinned-icon"><Top /></el-icon>
+                      
                       <span class="pinned-title">置顶作品</span>
                       <el-tag size="small" type="danger" effect="plain" class="pinned-count">{{ pinnedPosts.length }}</el-tag>
                     </div>
@@ -139,9 +139,17 @@
                   </div>
                 </div>
                 <div class="user-actions">
-                  <el-button type="primary" round block @click="router.push('/posts/create')">
+                  <el-button 
+                    type="primary" 
+                    round 
+                    block 
+                    :disabled="userStore.userInfo?.muted"
+                    @click="router.push('/posts/create')">
                     <el-icon><EditPen /></el-icon> 发布作品
                   </el-button>
+                  <div v-if="userStore.userInfo?.muted" style="margin-top: 8px; color: #F56C6C; font-size: 12px;">
+                    您已被禁言，无法发布作品。如有异议可发起申诉。
+                  </div>
                   <div class="user-menu-grid">
                     <div class="menu-item" @click="router.push(`/user/${userStore.userInfo.id}`)">
                       <el-icon><User /></el-icon>
@@ -325,6 +333,11 @@ onUnmounted(() => {
   }
 })
 
+// 登录状态下，首页挂载时刷新一次用户资料，确保禁言/封禁状态及时更新
+if (userStore.token) {
+  userStore.getProfile().catch(() => {})
+}
+
 
 
 // 状态管理
@@ -347,7 +360,8 @@ const queryParams = computed(() => {
   if (activeTab.value === 'follow') {
     params.onlyFollowed = true
     params.excludePinned = true // 关注页不需要置顶
-  } else if (activeTab.value !== 'all') {
+  } else if (activeTab.value !== 'all' && !route.query.tag) {
+    // 当存在标签筛选时，不限制版块，确保热门标签在任何版块下都能显示内容
     params.section = activeTab.value
     // 在具体版块页，因为我们在上方单独展示了置顶作品，所以主列表排除置顶
     params.excludePinned = true
@@ -418,6 +432,14 @@ const clearTag = () => {
   delete query.tag
   router.replace({ query })
 }
+
+// 当选择热门标签时，统一切换到“全部推荐”，避免版块过滤导致无结果
+watch(() => route.query.tag, (newTag) => {
+  if (newTag) {
+    activeTab.value = 'all'
+    listKey.value++ // 刷新列表
+  }
+})
 </script>
 
 <style scoped>

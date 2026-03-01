@@ -1,8 +1,9 @@
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
 
+const baseURL = import.meta.env.DEV ? 'http://localhost:8080/api' : '/api'
 const request = axios.create({
-  baseURL: 'http://localhost:8080/api',
+  baseURL,
   timeout: 10000
 })
 
@@ -42,15 +43,23 @@ request.interceptors.response.use(
         userStore.logout()
         ElMessage.error('登录已过期，请重新登录')
       } else if (status === 403) {
-        // 检查是否有token，如果没有则提示登录
         const token = localStorage.getItem('token')
-        if (!token) {
-          ElMessage.error('请先登录')
-          // 动态导入避免循环依赖
+        // 账号被封禁或禁用（后端返回 code=40301）
+        if (data?.code === 40301) {
+          const { useUserStore } = await import('@/stores/user')
+          const userStore = useUserStore()
+          userStore.logout()
+          ElMessage.error(data?.message || '账号已被封禁或禁用')
           const { default: router } = await import('@/router')
-          router.push('/login')
+          router.push('/appeals/account')
         } else {
-          ElMessage.error(data?.message || '没有权限，请检查登录状态')
+          if (!token) {
+            ElMessage.error('请先登录')
+            const { default: router } = await import('@/router')
+            router.push('/login')
+          } else {
+            ElMessage.error(data?.message || '没有权限，请检查登录状态')
+          }
         }
       } else {
         ElMessage.error(data?.message || '请求失败')
@@ -63,4 +72,3 @@ request.interceptors.response.use(
 )
 
 export default request
-

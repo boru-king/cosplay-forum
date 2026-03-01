@@ -228,7 +228,14 @@
         <!-- 举报管理标签页 -->
         <el-tab-pane label="举报管理" name="reports">
           <div class="report-section">
-            <h3 class="section-title">举报处理</h3>
+            <div class="section-header">
+              <div class="left">
+                <span class="section-title">举报处理</span>
+              </div>
+              <div class="right">
+                <el-button type="primary" plain :icon="Refresh" @click="loadReports">刷新列表</el-button>
+              </div>
+            </div>
             <el-card shadow="never" class="table-card">
               <el-table :data="reports" v-loading="reportsLoading" :header-cell-style="{ background: '#f5f7fa' }">
                 <el-table-column prop="reporterName" label="举报人" width="150" />
@@ -303,6 +310,7 @@
                   </template>
                 </el-input>
                 <el-button type="primary" @click="handleUserSearch">搜索</el-button>
+                <el-button @click="loadUsers">刷新</el-button>
               </div>
             </div>
 
@@ -312,7 +320,7 @@
                 <el-table-column label="用户" width="200">
                   <template #default="{ row }">
                     <div class="user-cell">
-                      <el-avatar :size="32" :src="row.avatar">{{ row.nickname?.charAt(0) }}</el-avatar>
+                    <el-avatar :size="32" :src="sanitizeAvatar(row.avatar)">{{ row.nickname?.charAt(0) }}</el-avatar>
                       <div class="user-info">
                         <div class="nickname">{{ row.nickname }}</div>
                         <div class="username">@{{ row.username }}</div>
@@ -336,11 +344,23 @@
                     </div>
                   </template>
                 </el-table-column>
-                <el-table-column label="状态" width="100">
+                <el-table-column label="状态" width="240">
                   <template #default="{ row }">
                     <el-tag :type="row.status === 0 ? 'success' : 'danger'" size="small" effect="dark">
                       {{ row.status === 0 ? '正常' : '封禁' }}
                     </el-tag>
+                    <template v-if="row.status === 0">
+                      <el-tag 
+                        v-if="(row.activePunishes || []).some(p => p.type === 'mute')" 
+                        type="info" size="small" effect="plain" style="margin-left:6px">
+                        禁言中
+                      </el-tag>
+                      <el-tag 
+                        v-if="(row.activePunishes || []).some(p => p.type === 'warn')" 
+                        type="warning" size="small" effect="plain" style="margin-left:6px">
+                        已警告 {{ row.warnCountActive ?? 0 }} 次
+                      </el-tag>
+                    </template>
                   </template>
                 </el-table-column>
                 <el-table-column prop="createdAt" label="注册时间" width="180">
@@ -419,7 +439,7 @@
               <el-table-column prop="username" label="申诉用户" width="150">
                 <template #default="{ row }">
                   <div class="user-cell">
-                    <el-avatar :size="24" :src="row.userAvatar">{{ row.username?.charAt(0) }}</el-avatar>
+                    <el-avatar :size="24" :src="sanitizeAvatar(row.userAvatar)">{{ row.username?.charAt(0) }}</el-avatar>
                     <span style="margin-left: 8px">{{ row.username }}</span>
                   </div>
                 </template>
@@ -585,19 +605,24 @@
               <el-table-column prop="username" label="操作用户" width="150">
                  <template #default="{ row }">
                    <div class="user-cell">
-                      <el-avatar :size="24" :src="row.userAvatar">{{ row.username?.charAt(0) }}</el-avatar>
-                      <span style="margin-left: 8px">{{ row.username }}</span>
+                      <el-avatar :size="24" :src="sanitizeAvatar(row.avatar)">{{ displayUsername(row).charAt(0) }}</el-avatar>
+                      <span style="margin-left: 8px">{{ displayUsername(row) }}</span>
                    </div>
                  </template>
               </el-table-column>
               <el-table-column prop="action" label="操作类型" width="200">
                 <template #default="{ row }">
-                   <el-tag effect="plain">{{ row.action }}</el-tag>
+                   <el-tag :type="actionTagType(row.action)" effect="plain">{{ actionLabel(row.action) }}</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="摘要" min-width="260">
+                <template #default="{ row }">
+                  <span>{{ summarizeLog(row) }}</span>
                 </template>
               </el-table-column>
               <el-table-column prop="ip" label="IP地址" width="150">
                 <template #default="{ row }">
-                   <span class="ip-text">{{ row.ip }}</span>
+                   <span class="ip-text">{{ formatIp(row.ip) }}</span>
                 </template>
               </el-table-column>
               <el-table-column label="操作详情" min-width="200">
@@ -750,7 +775,39 @@
       </el-form>
       <template #footer>
         <el-button @click="userActionDialog.visible = false">取消</el-button>
-        <el-button type="primary" @click="handleUserActionConfirm">确定</el-button>
+        <el-button type="primary" @click="confirmUserAction">确定</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 举报处罚对话框 -->
+    <el-dialog v-model="reportProcessDialog.visible" title="举报处罚" width="500px">
+      <el-form :model="reportProcessDialog.form" label-width="80px">
+        <el-form-item label="举报内容">
+          <div class="content-summary" style="background: #f5f7fa; padding: 10px; border-radius: 4px;">
+            <el-tag size="small" style="margin-right: 8px">{{ reportProcessDialog.row?.targetType }}</el-tag>
+            {{ reportProcessDialog.row?.targetContent }}
+          </div>
+        </el-form-item>
+        <el-form-item label="处罚方式">
+          <el-radio-group v-model="reportProcessDialog.form.action">
+            <el-radio :label="2">违规下架 (可申诉)</el-radio>
+            <el-radio :label="3" v-if="reportProcessDialog.row?.targetType === 'POST'">物理删除 (不可恢复)</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="处罚备注">
+          <el-input
+            v-model="reportProcessDialog.form.remark"
+            type="textarea"
+            :rows="3"
+            placeholder="请输入处罚理由/备注"
+            maxlength="255"
+            show-word-limit
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="reportProcessDialog.visible = false">取消</el-button>
+        <el-button type="danger" @click="confirmProcessReport">确定处罚</el-button>
       </template>
     </el-dialog>
 
@@ -943,8 +1000,17 @@ const swLoading = ref(false)
 const swSearchKeyword = ref('')
 const swPagination = ref({
   page: 1,
-  pageSize: 20,
+  pageSize: 10,
   total: 0
+})
+
+const reportProcessDialog = ref({
+  visible: false,
+  row: null,
+  form: {
+    action: 2,
+    remark: ''
+  }
 })
 const swDialog = ref({
   visible: false,
@@ -1343,6 +1409,12 @@ const handleDeletePublished = async (post) => {
   }
 }
 
+// 统一删除入口，供表格按钮调用
+const handleDeletePost = async (post) => {
+  // 复用已发布删除逻辑
+  await handleDeletePublished(post)
+}
+
 const loadAppeals = async () => {
   appealLoading.value = true
   try {
@@ -1462,6 +1534,14 @@ const formatTime = (time) => {
 }
 
 const formatDate = (time) => formatTime(time)
+
+const formatIp = (ip) => {
+  if (!ip) return ''
+  if (ip === '0:0:0:0:0:0:0:1' || ip === '::1') return '127.0.0.1'
+  const idx = ip.indexOf(',')
+  if (idx > 0) return ip.substring(0, idx).trim()
+  return ip
+}
 
 const getStatusType = (status) => {
   // 兼容数字和字符串状态
@@ -1592,17 +1672,37 @@ const loadReports = async () => {
 }
 
 const handleProcessReport = async (row, action) => {
+  if (action === 1) {
+    // 忽略举报
+    try {
+      await ElMessageBox.confirm(`确定要忽略该举报并恢复内容吗？`, '提示', {
+        type: 'success'
+      })
+      await processReport(row.id, 1)
+      ElMessage.success('操作成功')
+      loadReports()
+    } catch (e) {
+      if (e !== 'cancel') console.error(e)
+    }
+  } else {
+    // 处罚举报
+    reportProcessDialog.value.row = row
+    reportProcessDialog.value.form.action = 2
+    reportProcessDialog.value.form.remark = ''
+    reportProcessDialog.value.visible = true
+  }
+}
+
+const confirmProcessReport = async () => {
+  const { row, form } = reportProcessDialog.value
   try {
-    const actionText = action === 1 ? '恢复内容' : '确认违规（内容将被驳回）'
-    await ElMessageBox.confirm(`确定要执行"${actionText}"操作吗？`, '提示', {
-      type: 'warning'
-    })
-    
-    await processReport(row.id, action)
-    ElMessage.success('操作成功')
+    await processReport(row.id, form.action, form.remark)
+    ElMessage.success('处罚成功')
+    reportProcessDialog.value.visible = false
     loadReports()
-  } catch (e) {
-    if (e !== 'cancel') console.error(e)
+  } catch (error) {
+    console.error('处罚失败:', error)
+    ElMessage.error('处罚失败')
   }
 }
 
@@ -1703,6 +1803,11 @@ const handleUserActionConfirm = async () => {
   }
 }
 
+// 兼容对话框确认按钮绑定的名称
+const confirmUserAction = async () => {
+  await handleUserActionConfirm()
+}
+
 const getRoleName = (role) => {
   const roleMap = {
     ADMIN: '管理员',
@@ -1735,6 +1840,13 @@ const getPunishTypeColor = (type) => {
     ban: 'danger'
   }
   return colorMap[type] || ''
+}
+
+const sanitizeAvatar = (src) => {
+  if (!src) return null
+  const lower = String(src).toLowerCase()
+  if (lower.includes('via.placeholder.com')) return null
+  return src
 }
 
 // 操作日志相关方法
@@ -1771,6 +1883,95 @@ const handleLogSizeChange = () => {
 
 const handleLogPageChange = () => {
   loadOpLogs()
+}
+
+const displayUsername = (row) => {
+  if (row?.username) return row.username
+  if (!row?.userId) return '系统'
+  return `用户#${row.userId}`
+}
+
+const actionLabel = (code) => {
+  const map = {
+    'user:warn': '警告用户',
+    'user:mute': '禁言用户',
+    'user:unban': '解封用户',
+    'user:ban': '封禁用户',
+    'admin:unban_user': '解封用户',
+    'admin:ban_user': '封禁用户',
+    'post:audit': '内容审核',
+    'admin:delete_violation_post': '删除违规作品',
+    'appeal:handle': '申诉处理'
+  }
+  return map[code] || code
+}
+
+const actionTagType = (code) => {
+  const map = {
+    'user:warn': 'warning',
+    'user:mute': 'danger',
+    'user:unban': 'success',
+    'user:ban': 'danger',
+    'admin:unban_user': 'success',
+    'admin:ban_user': 'danger',
+    'post:audit': 'info',
+    'admin:delete_violation_post': 'danger',
+    'appeal:handle': 'primary'
+  }
+  return map[code] || ''
+}
+
+const summarizeLog = (row) => {
+  const d = row.detail || {}
+  if (row.action === 'user:warn') {
+    const name = row.targetUserNickname || row.targetUserName || d.userId || '-'
+    return `用户 ${name} 警告 原因：${d.reason || '无'}`
+  }
+  if (row.action === 'user:mute') {
+    const end = d.endAt ? formatTime(d.endAt) : '永久'
+    const name = row.targetUserNickname || row.targetUserName || d.userId || '-'
+    return `用户 ${name} 禁言 至 ${end} 原因：${d.reason || '无'}`
+  }
+  if (row.action === 'user:unban') {
+    const name = row.targetUserNickname || row.targetUserName || d.userId || '-'
+    return `用户 ${name} 解封`
+  }
+  if (row.action === 'user:ban' || row.action === 'admin:ban_user') {
+    const name = row.targetUserNickname || row.targetUserName || d.userId || '-'
+    return `用户 ${name} 封禁 原因：${d.reason || '无'}`
+  }
+  if (row.action === 'admin:unban_user') {
+    const name = row.targetUserNickname || row.targetUserName || d.userId || '-'
+    return `用户 ${name} 解封`
+  }
+  if (row.action === 'post:audit') {
+    const statusMap = { 0: '待审', 1: '通过', 2: '驳回' }
+    const s = statusMap[d.auditStatus] || d.auditStatus
+    const reason = d.auditReason ? ` 原因：${d.auditReason}` : ''
+    const title = row.targetPostTitle || d.postId || '-'
+    return `作品 ${title} 审核：${s}${reason}`
+  }
+  if (row.action === 'admin:delete_violation_post') {
+    const title = row.targetPostTitle || d.postId || '-'
+    return `作品 ${title} 删除 原因：${d.reason || '违规'}`
+  }
+  if (row.action === 'appeal:handle') {
+    const statusMap = { 0: '待处理', 1: '通过', 2: '驳回' }
+    const s = statusMap[d.status] || d.status
+    const reason = d.handleReason ? ` 原因：${d.handleReason}` : ''
+    const aid = row.targetAppealId || d.appealId || '-'
+    return `申诉 ${aid} 处理：${s}${reason}`
+  }
+  // 通用回退摘要
+  const parts = []
+  if (d.postId) parts.push(`作品 ${d.postId}`)
+  if (d.userId) parts.push(`用户 ${d.userId}`)
+  if (d.appealId) parts.push(`申诉 ${d.appealId}`)
+  const extras = Object.entries(d)
+    .filter(([k]) => !['postId','userId','appealId'].includes(k))
+    .map(([k,v]) => `${k}：${v}`)
+  const text = [...parts, ...extras].join(' ')
+  return text || '无摘要'
 }
 
 const getUserActionTitle = () => {

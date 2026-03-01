@@ -9,7 +9,7 @@ import java.util.List;
 @Data
 public class PostCreateRequest {
     @NotBlank(message = "标题不能为空")
-    @Size(max = 20, message = "标题长度不能超过20个字符")
+    @Size(max = 40, message = "标题长度不能超过40个字符")
     private String title;
 
     private String content;
@@ -25,4 +25,3 @@ public class PostCreateRequest {
 
     private String section; // 展区：技巧/妆造/展会/其他
 }
-

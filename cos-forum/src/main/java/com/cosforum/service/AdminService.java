@@ -57,7 +57,7 @@ public interface AdminService {
     /**
      * 解封用户
      */
-    void unbanUser(Long userId);
+    void unbanUser(Long userId, Long operatorId);
 
     /**
      * 警告用户

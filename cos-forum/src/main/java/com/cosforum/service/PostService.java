@@ -27,8 +27,9 @@ public interface PostService {
 
     /**
      * 获取可申诉的作品列表（被驳回或下架的作品）
+     * @param excludePostIds 需要排除的作品ID列表（如已申诉成功的）
      */
-    IPage<PostResponse> getAppealablePosts(Long userId, Integer page, Integer pageSize);
+    IPage<PostResponse> getAppealablePosts(Long userId, Integer page, Integer pageSize, java.util.List<Long> excludePostIds);
 
     void incrementViewCount(Long postId);
 

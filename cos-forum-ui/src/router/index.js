@@ -135,6 +135,27 @@ router.beforeEach(async (to, from, next) => {
       next({ name: 'Login', query: { redirect: to.fullPath } })
       return
     }
+    
+    // 账号封禁/禁言即时拦截（基于本地缓存的用户信息）
+    try {
+      const userInfoRaw = localStorage.getItem('userInfo')
+      if (userInfoRaw) {
+        const info = JSON.parse(userInfoRaw)
+        if (info && info.status !== 0) {
+          userStore.logout()
+          const { default: routerInstance } = await import('@/router')
+          routerInstance.push('/appeals/account')
+          return
+        }
+        // 禁言时禁止进入发布作品页面
+        if (info && info.muted && to.name === 'PostCreate') {
+          const { ElMessage } = await import('element-plus')
+          ElMessage.error('您已被禁言，无法发布作品')
+          next({ name: 'AppealCreate' })
+          return
+        }
+      }
+    } catch (_) {}
   }
 
   // 检查是否需要管理员权限（后端会验证，这里只做基本检查）
@@ -147,4 +168,3 @@ router.beforeEach(async (to, from, next) => {
 })
 
 export default router
-

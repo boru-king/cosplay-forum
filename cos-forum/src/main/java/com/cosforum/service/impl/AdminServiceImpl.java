@@ -30,6 +30,7 @@ import com.cosforum.mapper.UserMapper;
 import com.cosforum.service.AdminService;
 import com.cosforum.service.PostService;
 import com.cosforum.service.RoleService;
+import com.cosforum.mapper.ReportMapper;
 import com.cosforum.util.OpLogUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
@@ -59,6 +60,7 @@ public class AdminServiceImpl implements AdminService {
     private final OpLogUtil opLogUtil;
     private final RoleService roleService;
     private final OpLogMapper opLogMapper;
+    private final ReportMapper reportMapper;
     private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
     private final com.cosforum.service.NotifyService notifyService;
 
@@ -80,6 +82,7 @@ public class AdminServiceImpl implements AdminService {
             OpLogUtil opLogUtil,
             RoleService roleService,
             OpLogMapper opLogMapper,
+            ReportMapper reportMapper,
             ObjectMapper objectMapper,
             com.cosforum.service.NotifyService notifyService) {
         this.postMapper = postMapper;
@@ -96,6 +99,7 @@ public class AdminServiceImpl implements AdminService {
         this.opLogUtil = opLogUtil;
         this.roleService = roleService;
         this.opLogMapper = opLogMapper;
+        this.reportMapper = reportMapper;
         this.objectMapper = objectMapper;
         this.notifyService = notifyService;
     }
@@ -303,8 +307,9 @@ public class AdminServiceImpl implements AdminService {
             throw new BusinessException(ErrorCode.NOT_FOUND);
         }
         
-        // 恢复作品：将status设置为0（正常状态）
+        // 恢复作品：将status设置为0（正常状态），并重置审核状态为通过
         post.setStatus(0);
+        post.setAuditStatus(1); // 设置为审核通过
         // 清空下架原因
         post.setAuditReason(null);
         postMapper.updateById(post);
@@ -458,7 +463,7 @@ public class AdminServiceImpl implements AdminService {
 
     @Override
     @Transactional
-    public void unbanUser(Long userId) {
+    public void unbanUser(Long userId, Long operatorId) {
         User user = userMapper.selectById(userId);
         if (user == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND);
@@ -481,6 +486,27 @@ public class AdminServiceImpl implements AdminService {
             }
         }
 
+        // 自动处理所有未处理的账号申诉（type=account, status=0）
+        List<Appeal> pendingAccountAppeals = appealMapper.selectList(
+                new LambdaQueryWrapper<Appeal>()
+                        .eq(Appeal::getUserId, userId)
+                        .eq(Appeal::getType, "account")
+                        .eq(Appeal::getStatus, 0)
+        );
+        if (!pendingAccountAppeals.isEmpty()) {
+            LocalDateTime now = LocalDateTime.now();
+            for (Appeal appeal : pendingAccountAppeals) {
+                appeal.setStatus(1); // 通过
+                appeal.setHandleReason("已在用户管理中执行解封");
+                appeal.setHandlerId(operatorId);
+                appeal.setHandledAt(now);
+                appealMapper.updateById(appeal);
+            }
+            // 发送通知给用户（去重后仅发送一次）
+            String notifyContent = "您的账号申诉已通过，账号已解封，可以正常使用";
+            notifyService.sendNotify(userId, "appeal_approve", pendingAccountAppeals.get(0).getId(), notifyContent);
+        }
+
         // 发送通知给用户
         String notifyContent = "您的账号已解封，可以正常使用";
         notifyService.sendNotify(userId, "user_unban", null, notifyContent);
@@ -488,7 +514,7 @@ public class AdminServiceImpl implements AdminService {
         // 记录操作日志
         Map<String, Object> detail = new HashMap<>();
         detail.put("userId", userId);
-        opLogUtil.log(null, "user:unban", detail);
+        opLogUtil.log(operatorId, "user:unban", detail);
     }
 
     @Override
@@ -818,11 +844,42 @@ public class AdminServiceImpl implements AdminService {
                     notifyService.sendNotify(user.getId(), "appeal_approve", appealId, notifyContent);
                 }
             } else if ("post".equals(appeal.getType()) && appeal.getTargetId() != null) {
-                // 作品下架申诉通过：恢复作品上架
+                // 作品申诉通过：恢复作品状态
                 Post post = postMapper.selectById(appeal.getTargetId());
-                if (post != null && post.getStatus() == 1) {
-                    restorePost(appeal.getTargetId());
-                    String notifyContent = "您的作品下架申诉已通过，作品已恢复上架";
+                if (post != null) {
+                    // 无论是因为下架(status=1)还是因为审核未通过/举报隐藏(auditStatus!=1)，都统一恢复
+                    post.setStatus(0); // 正常上架
+                    post.setAuditStatus(1); // 审核通过
+                    post.setAuditReason(null); // 清空原因
+                    postMapper.updateById(post);
+                    
+                    // 核心修复：申诉通过后，自动处理掉相关的举报记录
+                    Report updateReport = new Report();
+                    updateReport.setStatus(1); // 标记为已处理
+                    reportMapper.update(updateReport, new LambdaQueryWrapper<Report>()
+                            .eq(Report::getTargetType, "POST")
+                            .eq(Report::getTargetId, post.getId())
+                            .eq(Report::getStatus, 0)); // 仅处理待处理的
+                    
+                    String notifyContent = "您的作品申诉已通过，内容已恢复显示";
+                    notifyService.sendNotify(appeal.getUserId(), "appeal_approve", appealId, notifyContent);
+                }
+            } else if ("comment".equals(appeal.getType()) && appeal.getTargetId() != null) {
+                // 评论申诉通过：恢复评论显示
+                Comment comment = commentMapper.selectById(appeal.getTargetId());
+                if (comment != null) {
+                    comment.setStatus(0); // 恢复正常
+                    commentMapper.updateById(comment);
+                    
+                    // 核心修复：申诉通过后，自动处理掉相关的举报记录
+                    Report updateReport = new Report();
+                    updateReport.setStatus(1); // 标记为已处理
+                    reportMapper.update(updateReport, new LambdaQueryWrapper<Report>()
+                            .eq(Report::getTargetType, "COMMENT")
+                            .eq(Report::getTargetId, comment.getId())
+                            .eq(Report::getStatus, 0));
+                    
+                    String notifyContent = "您的评论申诉已通过，内容已恢复显示";
                     notifyService.sendNotify(appeal.getUserId(), "appeal_approve", appealId, notifyContent);
                 }
             }
@@ -899,6 +956,25 @@ public class AdminServiceImpl implements AdminService {
                             .createdAt(user.getCreatedAt())
                             .roles(roles)
                             .activePunishes(punishResponses)
+                            .warnCountTotal(Math.toIntExact(punishMapper.selectCount(
+                                    new LambdaQueryWrapper<Punish>()
+                                            .eq(Punish::getUserId, user.getId())
+                                            .eq(Punish::getType, "warn"))))
+                            .muteCountTotal(Math.toIntExact(punishMapper.selectCount(
+                                    new LambdaQueryWrapper<Punish>()
+                                            .eq(Punish::getUserId, user.getId())
+                                            .eq(Punish::getType, "mute"))))
+                            .banCountTotal(Math.toIntExact(punishMapper.selectCount(
+                                    new LambdaQueryWrapper<Punish>()
+                                            .eq(Punish::getUserId, user.getId())
+                                            .eq(Punish::getType, "ban"))))
+                            .warnCountActive(Math.toIntExact(punishMapper.selectCount(
+                                    new LambdaQueryWrapper<Punish>()
+                                            .eq(Punish::getUserId, user.getId())
+                                            .eq(Punish::getType, "warn")
+                                            .and(w -> w.isNull(Punish::getEndAt)
+                                                    .or().gt(Punish::getEndAt, LocalDateTime.now()))
+                            )))
                             .build();
         });
     }
@@ -921,28 +997,58 @@ public class AdminServiceImpl implements AdminService {
         
         return logIPage.convert(log -> {
             User user = log.getUserId() != null ? userMapper.selectById(log.getUserId()) : null;
-            
-            // 解析detail JSON
             Map<String, Object> detailMap = null;
             if (log.getDetail() != null && !log.getDetail().trim().isEmpty()) {
                 try {
                     detailMap = objectMapper.readValue(log.getDetail(), 
                             new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
                 } catch (Exception e) {
-                    // 忽略解析错误
                 }
             }
-            
+            Long targetUserId = null;
+            Long targetPostId = null;
+            Long targetAppealId = null;
+            String targetUserName = null;
+            String targetUserNickname = null;
+            String targetPostTitle = null;
+            if (detailMap != null) {
+                Object u = detailMap.get("userId");
+                Object p = detailMap.get("postId");
+                Object a = detailMap.get("appealId");
+                try { if (u != null) targetUserId = Long.valueOf(String.valueOf(u)); } catch (Exception ignored) {}
+                try { if (p != null) targetPostId = Long.valueOf(String.valueOf(p)); } catch (Exception ignored) {}
+                try { if (a != null) targetAppealId = Long.valueOf(String.valueOf(a)); } catch (Exception ignored) {}
+            }
+            if (targetUserId != null) {
+                User tu = userMapper.selectById(targetUserId);
+                if (tu != null) {
+                    targetUserName = tu.getUsername();
+                    targetUserNickname = tu.getNickname();
+                }
+            }
+            if (targetPostId != null) {
+                Post tp = postMapper.selectById(targetPostId);
+                if (tp != null) {
+                    targetPostTitle = tp.getTitle();
+                }
+            }
             return OpLogResponse.builder()
                     .id(log.getId())
                     .userId(log.getUserId())
                     .username(user != null ? user.getUsername() : null)
                     .nickname(user != null ? user.getNickname() : null)
+                    .avatar(user != null ? user.getAvatar() : null)
                     .action(log.getAction())
                     .ip(log.getIp())
                     .ua(log.getUa())
                     .detail(detailMap)
                     .createdAt(log.getCreatedAt())
+                    .targetUserId(targetUserId)
+                    .targetUserName(targetUserName)
+                    .targetUserNickname(targetUserNickname)
+                    .targetPostId(targetPostId)
+                    .targetPostTitle(targetPostTitle)
+                    .targetAppealId(targetAppealId)
                     .build();
         });
     }

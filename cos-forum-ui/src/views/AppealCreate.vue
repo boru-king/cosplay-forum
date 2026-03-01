@@ -23,12 +23,7 @@
             </el-menu-item>
           </el-menu>
           
-          <div class="sidebar-footer">
-            <div class="footer-item">
-              <el-icon><QuestionFilled /></el-icon>
-              <span>常见问题</span>
-            </div>
-          </div>
+          
         </div>
 
         <!-- Main Content -->
@@ -47,7 +42,6 @@
                   <el-radio-button label="post">作品申诉</el-radio-button>
                   <el-radio-button label="comment">评论申诉</el-radio-button>
                   <el-radio-button label="punish">处罚申诉</el-radio-button>
-                  <el-radio-button label="account">账号申诉</el-radio-button>
                 </el-radio-group>
               </el-form-item>
               
@@ -180,7 +174,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { 
-  Service, List, EditPen, QuestionFilled, InfoFilled
+  Service, List, EditPen, InfoFilled
 } from '@element-plus/icons-vue'
 import { appealApi } from '@/api/appeal'
 import Header from '@/components/Header.vue'
@@ -230,8 +224,8 @@ const handleTypeChange = () => {
 const loadRejectedPosts = async () => {
   loadingPosts.value = true
   try {
-    const res = await appealApi.getRejectedPosts()
-    rejectedPosts.value = res || []
+    const res = await appealApi.getAppealablePosts()
+    rejectedPosts.value = res.records || []
   } catch (error) {
     console.error('获取作品失败', error)
   } finally {
@@ -243,7 +237,7 @@ const loadAppealableComments = async () => {
   loadingComments.value = true
   try {
     const res = await appealApi.getAppealableComments()
-    appealableComments.value = res || []
+    appealableComments.value = res.records || []
   } catch (error) {
     console.error('获取评论失败', error)
   } finally {
@@ -254,8 +248,8 @@ const loadAppealableComments = async () => {
 const loadPunishments = async () => {
   loadingPunishments.value = true
   try {
-    const res = await appealApi.getPunishments()
-    punishments.value = res || []
+    const res = await appealApi.getMyPunishes()
+    punishments.value = res.records || []
   } catch (error) {
     console.error('获取处罚记录失败', error)
   } finally {
@@ -323,6 +317,8 @@ onMounted(() => {
 /* Sidebar Styling (Same as MyAppeals.vue) */
 .service-sidebar {
   width: 260px;
+  flex: 0 0 260px;
+  min-width: 260px;
   background: white;
   border-radius: 12px;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
@@ -363,29 +359,11 @@ onMounted(() => {
   font-weight: 600;
 }
 
-.sidebar-footer {
-  margin-top: 20px;
-  padding: 20px;
-  border-top: 1px solid #f0f2f5;
-  color: #909399;
-  font-size: 14px;
-}
-
-.footer-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  transition: color 0.3s;
-}
-
-.footer-item:hover {
-  color: var(--el-color-primary);
-}
+ 
 
 /* Main Content Styling */
 .service-main {
-  flex: 1;
+  flex: 1 1 auto;
   background: white;
   border-radius: 12px;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);

@@ -376,15 +376,17 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
                 return;
             }
             
-            // 从URL中提取文件名
-            // URL格式: http://localhost:8080/uploads/filename.jpg 或 /uploads/filename.jpg
-            String filename = imageUrl;
-            if (imageUrl.contains("/")) {
-                filename = imageUrl.substring(imageUrl.lastIndexOf("/") + 1);
+            // 从URL中提取 /uploads/ 相对路径，保留子目录
+            String relativePath;
+            int idx = imageUrl.indexOf("/uploads/");
+            if (idx >= 0) {
+                relativePath = imageUrl.substring(idx + "/uploads/".length());
+            } else {
+                relativePath = imageUrl.startsWith("/") ? imageUrl.substring(1) : imageUrl;
             }
             
             // 构建文件路径
-            Path filePath = uploadDir.resolve(filename);
+            Path filePath = uploadDir.resolve(relativePath).normalize();
             
             // 检查文件是否存在并删除
             if (Files.exists(filePath)) {
@@ -667,13 +669,29 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
      */
     private void addWatermarkToImage(String imageUrl, String watermarkText) {
         try {
-            // 从URL中提取文件名
-            // URL格式: http://localhost:8080/uploads/filename.jpg
-            String filename = imageUrl.substring(imageUrl.lastIndexOf("/") + 1);
+            // 解析URL中的 /uploads/ 相对路径，保留子目录（如 post/ 或 avatar/）
+            // 示例: http://localhost:8080/uploads/post/uuid.jpg -> 相对路径 post/uuid.jpg
+            String relativePath = null;
+            if (imageUrl != null) {
+                int idx = imageUrl.indexOf("/uploads/");
+                if (idx >= 0) {
+                    relativePath = imageUrl.substring(idx + "/uploads/".length());
+                } else {
+                    // 兼容传入已是相对路径或仅文件名的情况
+                    relativePath = imageUrl;
+                    // 去掉可能的前导斜杠
+                    if (relativePath.startsWith("/")) {
+                        relativePath = relativePath.substring(1);
+                    }
+                }
+            }
+            if (relativePath == null || relativePath.isBlank()) {
+                return;
+            }
             
             // 构建文件路径
             Path uploadDir = Paths.get(uploadPath).toAbsolutePath().normalize();
-            Path filePath = uploadDir.resolve(filename);
+            Path filePath = uploadDir.resolve(relativePath).normalize();
             
             // 检查文件是否存在
             if (!Files.exists(filePath)) {
@@ -683,7 +701,7 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
             }
             
             // 检查是否是图片文件
-            String lowerFilename = filename.toLowerCase();
+            String lowerFilename = relativePath.toLowerCase();
             if (!lowerFilename.endsWith(".jpg") && !lowerFilename.endsWith(".jpeg") 
                     && !lowerFilename.endsWith(".png") && !lowerFilename.endsWith(".gif")
                     && !lowerFilename.endsWith(".bmp")) {
@@ -694,10 +712,10 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
             boolean success = imageWatermarkUtil.addWatermark(filePath, watermarkText);
             if (success) {
                 org.slf4j.LoggerFactory.getLogger(PostServiceImpl.class)
-                        .info("成功为图片添加水印: {}, 水印文字: {}", filename, watermarkText);
+                        .info("成功为图片添加水印: {}, 水印文字: {}", relativePath, watermarkText);
             } else {
                 org.slf4j.LoggerFactory.getLogger(PostServiceImpl.class)
-                        .warn("为图片添加水印失败: {}", filename);
+                        .warn("为图片添加水印失败: {}", relativePath);
             }
         } catch (Exception e) {
             org.slf4j.LoggerFactory.getLogger(PostServiceImpl.class)
@@ -1079,14 +1097,20 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
     }
 
     @Override
-    public IPage<PostResponse> getAppealablePosts(Long userId, Integer page, Integer pageSize) {
+    public IPage<PostResponse> getAppealablePosts(Long userId, Integer page, Integer pageSize, List<Long> excludePostIds) {
         Page<Post> pageRequest = new Page<>(page, pageSize);
         LambdaQueryWrapper<Post> wrapper = new LambdaQueryWrapper<Post>()
                 .eq(Post::getAuthorId, userId)
                 .and(w -> w.eq(Post::getAuditStatus, 2) // 被驳回
-                        .or()
-                        .eq(Post::getStatus, 1)) // 下架
-                .orderByDesc(Post::getUpdatedAt);
+                        .or().eq(Post::getAuditStatus, 0) // 审核中 (被举报后立即变为 0)
+                        .or().eq(Post::getStatus, 1)); // 已下架
+        
+        // 排除已成功的申诉作品
+        if (excludePostIds != null && !excludePostIds.isEmpty()) {
+            wrapper.notIn(Post::getId, excludePostIds);
+        }
+
+        wrapper.orderByDesc(Post::getUpdatedAt);
         
         IPage<Post> pageResult = this.page(pageRequest, wrapper);
         Page<PostResponse> responsePage = new Page<>(pageResult.getCurrent(), pageResult.getSize(), pageResult.getTotal());

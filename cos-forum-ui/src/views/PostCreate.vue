@@ -21,8 +21,8 @@
               <div class="title-input-wrapper">
                 <el-input
                   v-model="form.title"
-                  placeholder="请输入标题（最多20字）"
-                  maxlength="20"
+                  placeholder="请输入标题（最多40字）"
+                  maxlength="40"
                   show-word-limit
                   class="title-input"
                 />
@@ -302,9 +302,9 @@ const parseHtmlToContent = (html) => {
   const tempDiv = document.createElement('div')
   tempDiv.innerHTML = html
   
-  // 处理格式化标签 (加粗、斜体、引用)
-  // 注意：需要先处理嵌套较深的标签，或者直接替换 innerHTML 中的标签字符串
-  // 这里采用简单的字符串替换方式，在 tempDiv 中操作
+  // 获取文本并处理换行
+  // innerText 在处理 contenteditable 的 <div> 和 <p> 时通常能较好地保留换行
+  // 但为了确保万无一失，我们可以先处理一些常见的块级标签
   let content = tempDiv.innerHTML
   
   // 替换加粗
@@ -318,8 +318,20 @@ const parseHtmlToContent = (html) => {
   // 替换引用
   content = content.replace(/<blockquote>([\s\S]*?)<\/blockquote>/gi, '[quote]$1[/quote]')
   
-  // 更新 tempDiv 内容以便后续处理
+  // 更新 tempDiv 内容
   tempDiv.innerHTML = content
+
+  // 关键修复：显式将 <br>、<div>、<p> 转换为换行符，防止某些浏览器下 innerText 丢失换行
+  const blocks = tempDiv.querySelectorAll('div, p, br')
+  blocks.forEach(block => {
+    if (block.tagName.toLowerCase() === 'br') {
+      block.parentNode.replaceChild(document.createTextNode('\n'), block)
+    } else {
+      // 在块级元素前添加换行
+      const textNode = document.createTextNode('\n')
+      block.parentNode.insertBefore(textNode, block)
+    }
+  })
   
   // 处理图片
   const images = tempDiv.getElementsByTagName('img')
@@ -330,9 +342,7 @@ const parseHtmlToContent = (html) => {
     img.parentNode.replaceChild(textNode, img)
   }
   
-  // 获取文本并处理换行
-  let text = tempDiv.innerText
-  return text
+  return tempDiv.innerText.trim()
 }
 
 const parseContentToHtml = (content) => {

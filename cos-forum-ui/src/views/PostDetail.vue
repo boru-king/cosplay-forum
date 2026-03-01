@@ -41,10 +41,10 @@
               <div class="post-header">
                 <div class="post-tags-row" v-if="post.isPinned || post.isFeatured">
                   <el-tag v-if="post.isPinned" type="danger" effect="dark" size="small" class="feature-tag">
-                    <el-icon><Top /></el-icon> 置顶
+                    置顶
                   </el-tag>
                   <el-tag v-if="post.isFeatured" type="warning" effect="dark" size="small" class="feature-tag">
-                    <el-icon><Star /></el-icon> 精华
+                    精华
                   </el-tag>
                 </div>
                 
@@ -91,7 +91,7 @@
 
               <el-divider class="header-divider" />
 
-              <div class="post-content">
+              <div class="post-content" v-if="!isReported">
                 <template v-for="(segment, index) in parsedContent" :key="index">
                   <div 
                     v-if="segment.type === 'text'" 
@@ -108,6 +108,8 @@
                         fit="contain"
                         :preview-src-list="allImages"
                         :initial-index="getImageIndex(segment.images[0])"
+                        :preview-teleported="true"
+                        :z-index="3000"
                         lazy
                       />
                     </div>
@@ -124,6 +126,8 @@
                           fit="cover"
                           :preview-src-list="allImages"
                           :initial-index="getImageIndex(img)"
+                          :preview-teleported="true"
+                          :z-index="3000"
                           lazy
                         />
                       </div>
@@ -145,12 +149,18 @@
                         fit="cover"
                         :preview-src-list="allImages"
                         :initial-index="getImageIndex(img)"
+                        :preview-teleported="true"
+                        :z-index="3000"
                         class="gallery-image"
                         lazy
                       />
                     </div>
                   </div>
                 </div>
+              </div>
+              <div v-else class="content-hidden">
+                <el-result icon="warning" title="内容已隐藏" sub-title="您已举报该作品，我们将尽快处理">
+                </el-result>
               </div>
 
               <div class="post-footer">
@@ -195,7 +205,7 @@
             </el-card>
 
             <!-- 评论区域 -->
-            <div class="comment-wrapper" id="comment-section">
+            <div class="comment-wrapper" id="comment-section" v-if="!isReported">
               <CommentList
                 :postId="post.id"
                 :postAuthorId="post.authorId"
@@ -213,7 +223,7 @@
             <el-card class="author-card" shadow="hover">
               <div class="author-profile">
                 <el-avatar 
-                  :src="post.authorAvatar" 
+                  :src="sanitizeAvatar(post.authorAvatar)" 
                   :size="64" 
                   class="author-avatar-large"
                   @click="goToUserProfile"
@@ -285,7 +295,7 @@
     <el-dialog
       v-model="favoriteDialogVisible"
       title="选择收藏夹"
-      width="400px"
+      width="480px"
       align-center
       class="custom-dialog"
       @opened="handleDialogOpened"
@@ -332,23 +342,33 @@
             :rules="folderRules"
             ref="folderFormRef"
             label-position="top"
-            size="default"
+            size="large"
+            class="folder-form"
           >
-            <el-form-item label="名称" prop="name">
-              <el-input v-model="newFolderForm.name" placeholder="请输入收藏夹名称" maxlength="100" />
+            <el-form-item label="收藏夹名称" prop="name">
+              <el-input 
+                v-model="newFolderForm.name" 
+                placeholder="例如：Cosplay 摄影、日常穿搭" 
+                maxlength="20" 
+                show-word-limit
+              >
+                <template #prefix><el-icon><Folder /></el-icon></template>
+              </el-input>
             </el-form-item>
-            <el-form-item label="描述" prop="description">
+            <el-form-item label="描述 (可选)" prop="description">
               <el-input
                 v-model="newFolderForm.description"
                 type="textarea"
-                :rows="2"
-                placeholder="请输入收藏夹描述（可选）"
-                maxlength="200"
+                :rows="3"
+                placeholder="写点什么来描述这个收藏夹..."
+                maxlength="100"
+                show-word-limit
+                resize="none"
               />
             </el-form-item>
             <div class="form-footer">
-              <el-button @click="cancelCreateFolder" size="small">取消</el-button>
-              <el-button type="primary" @click="createFolder" size="small">创建</el-button>
+              <el-button @click="cancelCreateFolder" size="large">取消</el-button>
+              <el-button type="primary" @click="createFolder" :loading="creatingFolder" size="large">立即创建</el-button>
             </div>
           </el-form>
         </div>
@@ -418,6 +438,7 @@ const router = useRouter()
 const userStore = useUserStore()
 const post = ref(null)
 const hotPosts = ref([])
+const isReported = ref(false)
 
 // 作者统计数据
 const authorStats = ref({
@@ -548,6 +569,9 @@ const formatText = (text) => {
     .replace(/\[b\]([\s\S]*?)\[\/b\]/g, '<b>$1</b>')
     .replace(/\[i\]([\s\S]*?)\[\/i\]/g, '<i>$1</i>')
     .replace(/\[quote\]([\s\S]*?)\[\/quote\]/g, '<blockquote>$1</blockquote>')
+
+  // 3. 换行符处理：将 \n 转换为 <br/>
+  html = html.replace(/\n/g, '<br/>')
     
   return html
 }
@@ -739,8 +763,14 @@ const confirmReport = async () => {
       reason: reason
     })
 
-    ElMessage.success('举报成功，我们将尽快处理')
+    isReported.value = true
+    ElMessage.success('举报成功，内容已暂时隐藏，正在为您返回列表页')
     reportDialogVisible.value = false
+    
+    // 举报成功后立即跳转回首页或之前的列表页
+    setTimeout(() => {
+      router.push('/')
+    }, 1500)
   } catch (error) {
     console.error('举报失败:', error)
     if (error.response?.data?.message) {
@@ -926,6 +956,13 @@ const goToUserProfile = () => {
   if (post.value?.authorId) {
     router.push(`/user/${post.value.authorId}`)
   }
+}
+
+const sanitizeAvatar = (src) => {
+  if (!src) return null
+  const lower = String(src).toLowerCase()
+  if (lower.includes('via.placeholder.com')) return null
+  return src
 }
 
 watch(

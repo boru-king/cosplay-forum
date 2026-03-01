@@ -163,7 +163,7 @@ public class AdminController {
             @PathVariable Long userId,
             Authentication authentication) {
         User admin = getUserFromAuth(authentication);
-        adminService.unbanUser(userId);
+        adminService.unbanUser(userId, admin.getId());
         
         // 记录操作日志
         opLogUtil.log(admin.getId(), "admin:unban_user", "targetUserId", userId);

@@ -7,7 +7,7 @@ import java.util.List;
 
 @Data
 public class PostUpdateRequest {
-    @Size(max = 20, message = "标题长度不能超过20个字符")
+    @Size(max = 40, message = "标题长度不能超过40个字符")
     private String title;
 
     private String content;

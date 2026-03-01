@@ -27,4 +27,8 @@ public class UserResponse {
     private LocalDateTime createdAt;
     private List<String> roles; // 用户角色列表
     private List<PunishResponse> activePunishes; // 当前有效的处罚记录
+    private Integer warnCountTotal; // 历史累计警告次数
+    private Integer muteCountTotal; // 历史累计禁言次数
+    private Integer banCountTotal;  // 历史累计封禁次数
+    private Integer warnCountActive; // 当前有效警告次数（未结束/未被撤销）
 }

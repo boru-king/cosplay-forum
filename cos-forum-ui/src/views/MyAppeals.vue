@@ -22,13 +22,6 @@
               <span>提交申诉</span>
             </el-menu-item>
           </el-menu>
-          
-          <div class="sidebar-footer">
-            <div class="footer-item">
-              <el-icon><QuestionFilled /></el-icon>
-              <span>常见问题</span>
-            </div>
-          </div>
         </div>
 
         <!-- Main Content -->
@@ -117,7 +110,7 @@ import { ref, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { 
-  Plus, Service, List, EditPen, QuestionFilled, 
+  Plus, Service, List, EditPen, 
   Warning, CircleCheckFilled, CircleCloseFilled, InfoFilled
 } from '@element-plus/icons-vue'
 import { appealApi } from '@/api/appeal'
@@ -235,6 +228,8 @@ onMounted(() => {
 /* Sidebar Styling */
 .service-sidebar {
   width: 260px;
+  flex: 0 0 260px;
+  min-width: 260px;
   background: white;
   border-radius: 12px;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
@@ -275,29 +270,11 @@ onMounted(() => {
   font-weight: 600;
 }
 
-.sidebar-footer {
-  margin-top: 20px;
-  padding: 20px;
-  border-top: 1px solid #f0f2f5;
-  color: #909399;
-  font-size: 14px;
-}
-
-.footer-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  transition: color 0.3s;
-}
-
-.footer-item:hover {
-  color: var(--el-color-primary);
-}
+ 
 
 /* Main Content Styling */
 .service-main {
-  flex: 1;
+  flex: 1 1 auto;
   background: white;
   border-radius: 12px;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);

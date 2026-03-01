@@ -71,6 +71,13 @@ public class OpLogUtil {
      */
     private String getClientIp(HttpServletRequest request) {
         String ip = request.getHeader("X-Forwarded-For");
+        if (ip != null && !ip.isEmpty()) {
+            // 代理链取第一个真实IP
+            int comma = ip.indexOf(',');
+            if (comma > 0) {
+                ip = ip.substring(0, comma).trim();
+            }
+        }
         if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
             ip = request.getHeader("Proxy-Client-IP");
         }
@@ -79,6 +86,9 @@ public class OpLogUtil {
         }
         if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
             ip = request.getRemoteAddr();
+        }
+        if ("0:0:0:0:0:0:0:1".equals(ip) || "::1".equals(ip)) {
+            ip = "127.0.0.1";
         }
         return ip;
     }

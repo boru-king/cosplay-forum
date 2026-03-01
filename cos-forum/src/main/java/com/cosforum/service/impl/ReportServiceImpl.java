@@ -16,6 +16,8 @@ import com.cosforum.mapper.ReportMapper;
 import com.cosforum.mapper.UserMapper;
 import com.cosforum.service.ReportService;
 import com.cosforum.service.NotifyService;
+import com.cosforum.mapper.AppealMapper;
+import com.cosforum.entity.Appeal;
 import com.cosforum.vo.ReportVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -31,6 +33,8 @@ public class ReportServiceImpl extends ServiceImpl<ReportMapper, Report> impleme
     private final UserMapper userMapper;
     private final CommentMapper commentMapper;
     private final NotifyService notifyService;
+    private final AppealMapper appealMapper;
+    private final com.cosforum.service.AdminService adminService;
 
     @Override
     @Transactional
@@ -44,6 +48,10 @@ public class ReportServiceImpl extends ServiceImpl<ReportMapper, Report> impleme
             // Hide the post immediately
             post.setAuditStatus(0); // Set to Pending/Hidden
             postMapper.updateById(post);
+            
+            // 发送系统通知给作者
+            notifyService.sendNotify(post.getAuthorId(), "content_reported", post.getId(),
+                "您的作品《" + post.getTitle() + "》因被举报已暂时隐藏，管理员将进行审核。如需说明情况，请前往申诉中心。");
         } else if ("COMMENT".equalsIgnoreCase(request.getTargetType())) {
             com.cosforum.entity.Comment comment = commentMapper.selectById(request.getTargetId());
             if (comment == null) {
@@ -52,6 +60,10 @@ public class ReportServiceImpl extends ServiceImpl<ReportMapper, Report> impleme
             // Hide the comment immediately
             comment.setStatus(1); // Set to Hidden
             commentMapper.updateById(comment);
+            
+            // 发送系统通知给作者
+            notifyService.sendNotify(comment.getUserId(), "content_reported", comment.getId(),
+                "您的评论因被举报已暂时隐藏，管理员将进行审核。如需说明情况，请前往申诉中心。");
         }
 
         Report report = new Report();
@@ -149,7 +161,17 @@ public class ReportServiceImpl extends ServiceImpl<ReportMapper, Report> impleme
                     notifyService.sendNotify(post.getAuthorId(), "content_restored", post.getId(),
                         "您的作品《" + post.getTitle() + "》经审核无违规，已恢复显示。");
                         
-                } else if (action == 2) { // Confirm Report / Delete
+                    // 核心修复：同步更新申诉状态为“已通过”
+                    Appeal appealUpdate = new Appeal();
+                    appealUpdate.setStatus(1); // 已通过
+                    appealUpdate.setHandleReason("举报已由管理员忽略，内容恢复正常");
+                    appealUpdate.setHandledAt(LocalDateTime.now());
+                    appealMapper.update(appealUpdate, new LambdaQueryWrapper<Appeal>()
+                            .eq(Appeal::getType, "post")
+                            .eq(Appeal::getTargetId, post.getId())
+                            .eq(Appeal::getStatus, 0)); // 仅处理待处理的
+                        
+                } else if (action == 2) { // Confirm Report / Take Down (Soft)
                     post.setAuditStatus(2); // Rejected
                     post.setStatus(1); // Taken Down
                     post.setAuditReason(remark != null ? remark : "被举报并确认违规");
@@ -162,6 +184,33 @@ public class ReportServiceImpl extends ServiceImpl<ReportMapper, Report> impleme
                     // Notify author (Content Removed)
                     notifyService.sendNotify(post.getAuthorId(), "content_removed", post.getId(),
                         "您的作品《" + post.getTitle() + "》因违规已被下架。原因：" + (remark != null ? remark : "违反社区规定"));
+
+                    // 核心修复：同步更新申诉状态为“已驳回”
+                    Appeal appealUpdate = new Appeal();
+                    appealUpdate.setStatus(2); // 已驳回
+                    appealUpdate.setHandleReason("举报已确认属实，申诉驳回。原因：" + (remark != null ? remark : "内容违规"));
+                    appealUpdate.setHandledAt(LocalDateTime.now());
+                    appealMapper.update(appealUpdate, new LambdaQueryWrapper<Appeal>()
+                            .eq(Appeal::getType, "post")
+                            .eq(Appeal::getTargetId, post.getId())
+                            .eq(Appeal::getStatus, 0));
+                } else if (action == 3) { // Physical Delete
+                    // 物理删除：直接调用 adminService
+                    adminService.deleteViolationPost(post.getId());
+                    
+                    // Notify reporter
+                    notifyService.sendNotify(report.getReporterId(), "report_result", report.getId(), 
+                        "您对作品的举报已处理。结果：举报属实，违规内容已物理删除。感谢您的反馈。");
+                    
+                    // 核心修复：同步更新申诉状态为“已驳回”
+                    Appeal appealUpdate = new Appeal();
+                    appealUpdate.setStatus(2); // 已驳回
+                    appealUpdate.setHandleReason("举报已确认属实且内容严重违规，内容已物理删除，申诉驳回。");
+                    appealUpdate.setHandledAt(LocalDateTime.now());
+                    appealMapper.update(appealUpdate, new LambdaQueryWrapper<Appeal>()
+                            .eq(Appeal::getType, "post")
+                            .eq(Appeal::getTargetId, post.getId())
+                            .eq(Appeal::getStatus, 0));
                 }
             }
         } else if ("COMMENT".equalsIgnoreCase(report.getTargetType())) {
@@ -179,6 +228,16 @@ public class ReportServiceImpl extends ServiceImpl<ReportMapper, Report> impleme
                     notifyService.sendNotify(comment.getUserId(), "content_restored", comment.getId(),
                         "您的评论经审核无违规，已恢复显示。");
                         
+                    // 核心修复：同步更新申诉状态为“已通过”
+                    Appeal appealUpdate = new Appeal();
+                    appealUpdate.setStatus(1); // 已通过
+                    appealUpdate.setHandleReason("举报已由管理员忽略，评论恢复正常");
+                    appealUpdate.setHandledAt(LocalDateTime.now());
+                    appealMapper.update(appealUpdate, new LambdaQueryWrapper<Appeal>()
+                            .eq(Appeal::getType, "comment")
+                            .eq(Appeal::getTargetId, comment.getId())
+                            .eq(Appeal::getStatus, 0));
+                        
                 } else if (action == 2) { // Confirm Report / Delete
                     comment.setStatus(2); // Deleted
                     commentMapper.updateById(comment);
@@ -190,6 +249,16 @@ public class ReportServiceImpl extends ServiceImpl<ReportMapper, Report> impleme
                     // Notify author
                     notifyService.sendNotify(comment.getUserId(), "content_removed", comment.getId(),
                         "您的评论因违规已被删除。原因：" + (remark != null ? remark : "违反社区规定"));
+
+                    // 核心修复：同步更新申诉状态为“已驳回”
+                    Appeal appealUpdate = new Appeal();
+                    appealUpdate.setStatus(2); // 已驳回
+                    appealUpdate.setHandleReason("举报已确认属实，申诉驳回。原因：" + (remark != null ? remark : "内容违规"));
+                    appealUpdate.setHandledAt(LocalDateTime.now());
+                    appealMapper.update(appealUpdate, new LambdaQueryWrapper<Appeal>()
+                            .eq(Appeal::getType, "comment")
+                            .eq(Appeal::getTargetId, comment.getId())
+                            .eq(Appeal::getStatus, 0));
                 }
             }
         }

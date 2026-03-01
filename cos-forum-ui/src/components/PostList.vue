@@ -116,10 +116,10 @@
               <div class="feed-content">
                 <div v-if="post.title" class="feed-title">
                   <el-tag v-if="post.isPinned" type="danger" size="small" style="margin-right: 8px;">
-                    <el-icon><Top /></el-icon> 置顶
+                    置顶
                   </el-tag>
                   <el-tag v-if="post.isFeatured" type="warning" size="small" style="margin-right: 8px;">
-                    <el-icon><Star /></el-icon> 精华
+                    精华
                   </el-tag>
                   {{ post.title }}
                 </div>
@@ -292,18 +292,20 @@ const handleFavorite = async (post) => {
     try {
       const folders = await favoriteApi.getFolders()
       if (folders && folders.length > 0) {
-        if (folders.length === 1) {
+        const defaultFolder = folders.find(f => f.isDefault)
+        if (defaultFolder) {
+          // 优先使用默认收藏夹，即使存在多个收藏夹
+          await confirmFavorite(defaultFolder.id, post)
+        } else if (folders.length === 1) {
           // 只有一个收藏夹，直接收藏
           await confirmFavorite(folders[0].id, post)
         } else {
-          // 多个收藏夹，选择
+          // 多个且没有默认，弹出选择
           userFolders.value = folders
           currentPostToFavorite.value = post
           selectFolderDialogVisible.value = true
         }
       } else {
-        // 没有收藏夹（理论上会有默认收藏夹），创建一个默认的并收藏
-        // 或者直接报错
         ElMessage.error('获取收藏夹失败')
       }
     } catch (error) {

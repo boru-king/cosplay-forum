@@ -38,6 +38,7 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
     private final FavoriteItemMapper favoriteItemMapper;
     private final FavoriteFolderService favoriteFolderService;
     private final SensitiveWordFilter sensitiveWordFilter;
+    private final com.cosforum.mapper.PunishMapper punishMapper;
 
     public AuthUserServiceImpl(
             PasswordEncoder passwordEncoder,
@@ -46,7 +47,8 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
             PostMapper postMapper,
             FavoriteItemMapper favoriteItemMapper,
             FavoriteFolderService favoriteFolderService,
-            SensitiveWordFilter sensitiveWordFilter) {
+            SensitiveWordFilter sensitiveWordFilter,
+            com.cosforum.mapper.PunishMapper punishMapper) {
         this.passwordEncoder = passwordEncoder;
         this.jwtUtil = jwtUtil;
         this.roleService = roleService;
@@ -54,6 +56,7 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
         this.favoriteItemMapper = favoriteItemMapper;
         this.favoriteFolderService = favoriteFolderService;
         this.sensitiveWordFilter = sensitiveWordFilter;
+        this.punishMapper = punishMapper;
     }
 
     @Override
@@ -160,6 +163,7 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
                 .gender(user.getGender())
                 .birthday(user.getBirthday())
                 .status(user.getStatus())
+                .muted(isUserMuted(user.getId()))
                 .tags(user.getTags())
                 .homepageConfig(homepageConfig)
                 .roles(roles)
@@ -195,10 +199,21 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
                 .gender(user.getGender())
                 .birthday(user.getBirthday())
                 .status(user.getStatus())
+                .muted(isUserMuted(user.getId()))
                 .tags(user.getTags())
                 .homepageConfig(homepageConfig)
                 .roles(roles)
                 .build();
+    }
+
+    private boolean isUserMuted(Long userId) {
+        java.util.List<com.cosforum.entity.Punish> activeMutes = punishMapper.selectList(
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.cosforum.entity.Punish>()
+                        .eq(com.cosforum.entity.Punish::getUserId, userId)
+                        .eq(com.cosforum.entity.Punish::getType, "mute")
+                        .and(w -> w.isNull(com.cosforum.entity.Punish::getEndAt)
+                                .or().gt(com.cosforum.entity.Punish::getEndAt, java.time.LocalDateTime.now())));
+        return !activeMutes.isEmpty();
     }
 
     @Override
@@ -374,9 +389,17 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
             authorities.add(new SimpleGrantedAuthority("ROLE_USER"));
         }
         
+        // 核心修复：根据用户 status 字段设置账号状态
+        // 假设 status 为 0 表示正常，其他值表示封禁或禁用
+        boolean enabled = (user.getStatus() == 0);
+        
         return new org.springframework.security.core.userdetails.User(
                 user.getUsername(),
                 user.getPasswordHash(),
+                enabled,      // 账号是否可用
+                true,         // 账号是否未过期
+                true,         // 凭证是否未过期
+                true,         // 账号是否未锁定
                 authorities
         );
     }

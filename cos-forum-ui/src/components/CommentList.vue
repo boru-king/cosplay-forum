@@ -353,10 +353,14 @@ const confirmReport = async () => {
       reason: reason
     })
     
-    ElMessage.success('举报成功，我们将尽快处理')
+    ElMessage.success('举报成功，该评论已暂时隐藏')
     reportDialogVisible.value = false
-    // 重新加载评论
-    loadComments()
+    // 举报成功后，立即从本地列表中移除该评论，提供即时反馈
+    if (currentReportTarget.value) {
+      comments.value = comments.value.filter(c => c.id !== currentReportTarget.value.id)
+      // 如果是回复中的评论，也需要处理（由于数据结构可能嵌套，这里简单重新加载）
+      loadComments()
+    }
   } catch (error) {
     console.error('举报失败:', error)
     if (error.response?.data?.message) {

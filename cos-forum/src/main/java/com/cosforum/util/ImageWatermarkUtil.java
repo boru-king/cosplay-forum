@@ -128,18 +128,6 @@ public class ImageWatermarkUtil {
             
             logger.info("水印位置: x={}, y={}, 文字宽度={}, 文字高度={}", x, y, textWidth, textHeight);
 
-            // 绘制半透明背景（可选，让水印更清晰）
-            int bgPadding = 5;
-            g2d.setColor(new Color(0, 0, 0, (int) (128 * watermarkOpacity)));
-            g2d.fillRoundRect(
-                    x - bgPadding,
-                    y - textHeight - bgPadding,
-                    textWidth + bgPadding * 2,
-                    textHeight + bgPadding * 2,
-                    5,
-                    5
-            );
-
             // 绘制水印文字（白色，带透明度）
             g2d.setColor(new Color(255, 255, 255, (int) (255 * watermarkOpacity)));
             g2d.drawString(text, x, y);

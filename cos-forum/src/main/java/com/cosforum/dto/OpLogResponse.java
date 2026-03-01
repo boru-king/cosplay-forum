@@ -17,9 +17,16 @@ public class OpLogResponse {
     private Long userId;
     private String username;
     private String nickname;
+    private String avatar;
     private String action;
     private String ip;
     private String ua;
     private Map<String, Object> detail;
     private LocalDateTime createdAt;
+    private Long targetUserId;
+    private String targetUserName;
+    private String targetUserNickname;
+    private Long targetPostId;
+    private String targetPostTitle;
+    private Long targetAppealId;
 }

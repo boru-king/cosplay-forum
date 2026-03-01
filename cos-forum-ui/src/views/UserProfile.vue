@@ -108,12 +108,6 @@
             name="favorites"
           >
             <div class="tab-content">
-              <div class="tab-actions" v-if="isOwnProfile">
-                <el-button type="primary" plain @click="showCreateFolderDialog = true">
-                  <el-icon><FolderAdd /></el-icon> 新建收藏夹
-                </el-button>
-              </div>
-
               <div v-if="loadingFolders" class="loading-container">
                 <el-skeleton :rows="3" animated />
               </div>
@@ -158,28 +152,7 @@
       </div>
     </div>
 
-    <!-- 创建收藏夹对话框 -->
-    <el-dialog
-      v-model="showCreateFolderDialog"
-      title="新建收藏夹"
-      width="400px"
-      append-to-body
-    >
-      <el-form :model="createFolderForm" :rules="createFolderRules" ref="createFolderFormRef" label-width="80px">
-        <el-form-item label="名称" prop="name">
-          <el-input v-model="createFolderForm.name" placeholder="请输入收藏夹名称" maxlength="20" show-word-limit />
-        </el-form-item>
-        <el-form-item label="描述" prop="description">
-          <el-input v-model="createFolderForm.description" type="textarea" placeholder="请输入收藏夹描述" maxlength="100" show-word-limit :rows="3" />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <div class="dialog-footer">
-          <el-button @click="showCreateFolderDialog = false">取消</el-button>
-          <el-button type="primary" @click="handleCreateFolder" :loading="creatingFolder">确定</el-button>
-        </div>
-      </template>
-    </el-dialog>
+    
 
     <UserListDialog
       v-model="userListDialogVisible"
@@ -193,7 +166,7 @@
 import { ref, onMounted, onActivated, onUnmounted, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
-import { User, Calendar, Message, Clock, Edit, StarFilled, Lock, Delete, FolderAdd, Plus, Check } from '@element-plus/icons-vue'
+import { User, Calendar, Message, Clock, Edit, StarFilled, Lock, Delete, Plus, Check } from '@element-plus/icons-vue'
 import request from '@/utils/request'
 import Header from '@/components/Header.vue'
 import PostList from '@/components/PostList.vue'
@@ -225,20 +198,7 @@ const showUserList = (type) => {
   userListDialogVisible.value = true
 }
 
-// 创建收藏夹相关
-const showCreateFolderDialog = ref(false)
-const createFolderFormRef = ref(null)
-const creatingFolder = ref(false)
-const createFolderForm = ref({
-  name: '',
-  description: ''
-})
-const createFolderRules = {
-  name: [
-    { required: true, message: '请输入收藏夹名称', trigger: 'blur' },
-    { min: 1, max: 20, message: '长度在 1 到 20 个字符', trigger: 'blur' }
-  ]
-}
+// 移除个人主页新建收藏夹功能
 
 // 个人主页配置（默认值）
 const homepageConfig = ref({
@@ -473,28 +433,7 @@ const handleDeleteFolder = async (folder) => {
   }
 }
 
-// 创建收藏夹
-const handleCreateFolder = async () => {
-  if (!createFolderFormRef.value) return
-  
-  await createFolderFormRef.value.validate(async (valid) => {
-    if (valid) {
-      creatingFolder.value = true
-      try {
-        await favoriteApi.createFolder(createFolderForm.value)
-        ElMessage.success('创建成功')
-        showCreateFolderDialog.value = false
-        createFolderForm.value = { name: '', description: '' }
-        loadFavoriteFolders() // 刷新列表
-      } catch (error) {
-        console.error('创建收藏夹失败:', error)
-        ElMessage.error(error.message || '创建失败，请重试')
-      } finally {
-        creatingFolder.value = false
-      }
-    }
-  })
-}
+// 移除创建收藏夹方法
 
 // 加载关注状态和统计
 const loadFollowStatus = async () => {

@@ -22,6 +22,7 @@ public class UserProfileResponse {
     private Integer gender;
     private LocalDate birthday;
     private Integer status;
+    private Boolean muted;
     private String tags; // JSON格式的兴趣标签
     private String homepageConfig; // JSON格式的个人主页配置
     private List<String> roles; // 用户角色列表

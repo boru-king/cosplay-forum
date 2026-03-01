@@ -134,19 +134,47 @@ public class AppealServiceImpl implements AppealService {
 
     @Override
     public IPage<PostResponse> getAppealablePosts(Long userId, Integer page, Integer pageSize) {
-        return postService.getAppealablePosts(userId, page, pageSize);
+        // 1. 查找该用户正在“申诉中”的作品ID (status=0表示待处理)
+        // 注意：不再排除“已通过”的作品，因为如果作品再次被举报下架，用户应该能再次申诉
+        List<Long> pendingPostIds = appealMapper.selectList(
+                new LambdaQueryWrapper<Appeal>()
+                        .eq(Appeal::getUserId, userId)
+                        .eq(Appeal::getType, "post")
+                        .eq(Appeal::getStatus, 0) // 0: 待处理
+                        .isNotNull(Appeal::getTargetId))
+                .stream()
+                .map(Appeal::getTargetId)
+                .collect(Collectors.toList());
+
+        return postService.getAppealablePosts(userId, page, pageSize, pendingPostIds);
     }
 
     @Override
     public IPage<com.cosforum.dto.CommentResponse> getAppealableComments(Long userId, Integer page, Integer pageSize) {
+        // 1. 查找正在“申诉中”的评论ID
+        List<Long> pendingCommentIds = appealMapper.selectList(
+                new LambdaQueryWrapper<Appeal>()
+                        .eq(Appeal::getUserId, userId)
+                        .eq(Appeal::getType, "comment")
+                        .eq(Appeal::getStatus, 0)
+                        .isNotNull(Appeal::getTargetId))
+                .stream()
+                .map(Appeal::getTargetId)
+                .collect(Collectors.toList());
+
         Page<com.cosforum.entity.Comment> commentPage = new Page<>(page, pageSize);
         // 查询状态为2（删除）或1（隐藏）的评论
-        // 这里假设status=2是被管理员删除/违规的评论
         LambdaQueryWrapper<com.cosforum.entity.Comment> wrapper = new LambdaQueryWrapper<com.cosforum.entity.Comment>()
                 .eq(com.cosforum.entity.Comment::getUserId, userId)
                 .and(w -> w.eq(com.cosforum.entity.Comment::getStatus, 2)
-                        .or().eq(com.cosforum.entity.Comment::getStatus, 1))
-                .orderByDesc(com.cosforum.entity.Comment::getCreatedAt);
+                        .or().eq(com.cosforum.entity.Comment::getStatus, 1));
+        
+        // 2. 排除“申诉中”的，防止重复提交
+        if (!pendingCommentIds.isEmpty()) {
+            wrapper.notIn(com.cosforum.entity.Comment::getId, pendingCommentIds);
+        }
+
+        wrapper.orderByDesc(com.cosforum.entity.Comment::getCreatedAt);
         
         IPage<com.cosforum.entity.Comment> commentIPage = commentMapper.selectPage(commentPage, wrapper);
         
@@ -167,10 +195,32 @@ public class AppealServiceImpl implements AppealService {
 
     @Override
     public IPage<PunishResponse> getMyPunishes(Long userId, Integer page, Integer pageSize) {
+        // 1. 查找正在“申诉中”的处罚记录ID
+        List<Long> pendingPunishIds = appealMapper.selectList(
+                new LambdaQueryWrapper<Appeal>()
+                        .eq(Appeal::getUserId, userId)
+                        .eq(Appeal::getStatus, 0)
+                        .isNotNull(Appeal::getPunishId))
+                .stream()
+                .map(Appeal::getPunishId)
+                .collect(Collectors.toList());
+
         Page<Punish> punishPage = new Page<>(page, pageSize);
         LambdaQueryWrapper<Punish> wrapper = new LambdaQueryWrapper<Punish>()
-                .eq(Punish::getUserId, userId)
-                .orderByDesc(Punish::getCreatedAt);
+                .eq(Punish::getUserId, userId);
+        
+        // 2. 排除“申诉中”的记录
+        if (!pendingPunishIds.isEmpty()) {
+            wrapper.notIn(Punish::getId, pendingPunishIds);
+        }
+        
+        // 3. 仅显示当前“有效”的处罚：
+        // 规则：endAt 为空（永久）或者 endAt 大于当前时间（未过期/未被手动解除）
+        // 已经解除的处罚会自动过滤掉，不需要再排除“已通过”的ID
+        wrapper.and(w -> w.isNull(Punish::getEndAt)
+                .or().gt(Punish::getEndAt, LocalDateTime.now()));
+        
+        wrapper.orderByDesc(Punish::getCreatedAt);
         
         IPage<Punish> punishIPage = punishMapper.selectPage(punishPage, wrapper);
         
