@@ -239,6 +239,9 @@ watch(() => route.query.keyword, (newVal) => {
   padding: 12px;
   z-index: 2000;
   border: 1px solid var(--border-color-light);
+  max-height: 60vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .panel-section {

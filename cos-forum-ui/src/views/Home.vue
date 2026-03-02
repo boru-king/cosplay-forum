@@ -58,7 +58,7 @@
                 <el-collapse-item name="pinned">
                   <template #title>
                     <div class="pinned-header">
-                      
+                      <el-icon class="pinned-icon"><Top /></el-icon>
                       <span class="pinned-title">置顶作品</span>
                       <el-tag size="small" type="danger" effect="plain" class="pinned-count">{{ pinnedPosts.length }}</el-tag>
                     </div>
@@ -96,7 +96,7 @@
                   class="filter-alert"
                 />
               </div>
-              
+
               <div v-if="route.query.keyword && userResults.length > 0" class="user-search-section">
                 <div class="user-section-header">
                   <span class="title">相关用户</span>
@@ -159,17 +159,9 @@
                   </div>
                 </div>
                 <div class="user-actions">
-                  <el-button 
-                    type="primary" 
-                    round 
-                    block 
-                    :disabled="userStore.userInfo?.muted"
-                    @click="router.push('/posts/create')">
+                  <el-button type="primary" round block @click="router.push('/posts/create')">
                     <el-icon><EditPen /></el-icon> 发布作品
                   </el-button>
-                  <div v-if="userStore.userInfo?.muted" style="margin-top: 8px; color: #F56C6C; font-size: 12px;">
-                    您已被禁言，无法发布作品。如有异议可发起申诉。
-                  </div>
                   <div class="user-menu-grid">
                     <div class="menu-item" @click="router.push(`/user/${userStore.userInfo.id}`)">
                       <el-icon><User /></el-icon>
@@ -356,11 +348,6 @@ onUnmounted(() => {
   }
 })
 
-// 登录状态下，首页挂载时刷新一次用户资料，确保禁言/封禁状态及时更新
-if (userStore.token) {
-  userStore.getProfile().catch(() => {})
-}
-
 
 
 // 状态管理
@@ -380,21 +367,13 @@ const queryParams = computed(() => {
     params.tags = [route.query.tag]
   }
   
-  // 关注页仅显示已关注用户的作品
   if (activeTab.value === 'follow') {
     params.onlyFollowed = true
     params.excludePinned = true // 关注页不需要置顶
-  // 在具体版块页且没有关键词/标签筛选时，限定版块并排除置顶（置顶单独区域展示）
   } else if (activeTab.value !== 'all' && !route.query.tag && !route.query.keyword) {
-    // 当存在标签筛选时，不限制版块，确保热门标签在任何版块下都能显示内容
     params.section = activeTab.value
-    // 在具体版块页，因为我们在上方单独展示了置顶作品，所以主列表排除置顶
     params.excludePinned = true
   } else {
-    // 全部推荐页，用户要求不受置顶影响（即不优先置顶，但内容还是需要的）
-    // 此时 excludePinned = false (默认)，但排序逻辑已经改了
-    // 不过如果"全部推荐"也要排除置顶（用户说"全部推荐和关注不受置顶影响"），通常指排序不优先
-    // 这里保持默认包含置顶，只是排序不优先
   }
   
   return params
@@ -458,22 +437,6 @@ const clearTag = () => {
   router.replace({ query })
 }
 
-// 当选择热门标签时，统一切换到“全部推荐”，避免版块过滤导致无结果
-watch(() => route.query.tag, (newTag) => {
-  if (newTag) {
-    activeTab.value = 'all'
-    listKey.value++ // 刷新列表
-  }
-})
-
-// 有关键词搜索时，统一切换到“全部推荐”，避免版块过滤导致漏检
-watch(() => route.query.keyword, (kw) => {
-  if (kw) {
-    activeTab.value = 'all'
-    listKey.value++
-  }
-})
-
 const loadUserSearch = async () => {
   if (!route.query.keyword) {
     userResults.value = []
@@ -495,7 +458,6 @@ const loadUserSearch = async () => {
         list.push(...r.value.records)
       }
     }
-    // 去重
     const seen = new Set()
     userResults.value = list.filter(u => {
       const id = u.id
@@ -516,7 +478,11 @@ const truncateText = (text, max) => {
   return s.length > max ? s.slice(0, max) + '...' : s
 }
 
-watch(() => route.query.keyword, () => {
+watch(() => route.query.keyword, (kw) => {
+  if (kw) {
+    activeTab.value = 'all'
+    listKey.value++
+  }
   loadUserSearch()
 })
 loadUserSearch()
@@ -587,12 +553,12 @@ loadUserSearch()
 .filter-alert {
   margin: 0;
 }
- 
+
 .user-search-section {
-  margin-bottom: 16px;
+  margin-bottom: 12px;
   background: var(--bg-surface);
   border-radius: var(--radius-md);
-  padding: 12px 16px;
+  padding: 10px 12px;
   box-shadow: var(--shadow-sm);
 }
 .user-section-header {
@@ -607,13 +573,13 @@ loadUserSearch()
 .user-cards {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
+  gap: 10px;
 }
 .user-card {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px;
+  gap: 8px;
+  padding: 8px;
   border: 1px solid var(--border-color-lighter);
   border-radius: 8px;
   cursor: pointer;
@@ -626,11 +592,10 @@ loadUserSearch()
   color: var(--text-secondary);
 }
 .user-search-empty {
-  margin-bottom: 16px;
-  padding: 12px 16px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
   color: var(--text-secondary);
 }
-
 /* 置顶作品区域 */
 .pinned-section {
   background: #fff;
@@ -724,6 +689,10 @@ loadUserSearch()
   overflow: hidden;
 }
 
+.sidebar-card.user-card :deep(.el-card__body) {
+  padding: 8px;
+}
+
 .card-header {
   display: flex;
   align-items: center;
@@ -745,14 +714,14 @@ loadUserSearch()
 .user-bg {
   height: 60px;
   background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-  margin: -20px -20px 0;
+  margin: -8px -8px 0;
 }
 
 .user-main {
   display: flex;
   flex-direction: column;
   align-items: center;
-  margin-top: -24px;
+  margin-top: -32px;
   position: relative;
   z-index: 1;
 }
@@ -780,9 +749,9 @@ loadUserSearch()
 .user-stats-row {
   display: flex;
   justify-content: space-between;
-  gap: 16px;
   margin: 20px 0;
-  padding: 0 16px;
+  padding: 0 8px;
+  gap: 16px;
 }
 
 .stat-item {
@@ -833,14 +802,14 @@ loadUserSearch()
   margin-top: 16px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 18px;
 }
 
 .user-menu-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
-  padding: 0 8px 12px;
+  gap: 14px;
+  padding: 0 4px 10px;
 }
 
 .menu-item {
