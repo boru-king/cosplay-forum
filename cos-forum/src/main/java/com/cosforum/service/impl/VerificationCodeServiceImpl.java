@@ -37,8 +37,8 @@ public class VerificationCodeServiceImpl implements VerificationCodeService {
         // Generate 6-digit code
         String code = String.valueOf(new Random().nextInt(900000) + 100000);
         
-        // Store in Redis (5 minutes expiration)
-        redisTemplate.opsForValue().set("reset_code:" + email, code, Duration.ofMinutes(5));
+        // Store in Redis (2 minutes expiration)
+        redisTemplate.opsForValue().set("reset_code:" + email, code, Duration.ofMinutes(2));
         
         // Send email
         emailService.sendSimpleMessage(email, "Password Reset Verification Code", "Your verification code is: " + code);

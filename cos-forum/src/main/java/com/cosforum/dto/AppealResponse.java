@@ -12,9 +12,11 @@ public class AppealResponse {
     private Long userId;
     private String username; // 申诉用户名称
     private String nickname; // 申诉用户昵称
+    private String avatar;
     private Long punishId; // 关联的处罚记录ID
     private Long targetId; // 申诉目标ID
     private String type; // 申诉类型
+    private String punishType; // 处罚类型 (warn/mute/ban)
     private String content; // 申诉内容详情
     private Integer status; // 申诉状态：0待处理 1已通过 2已驳回
     private String handleReason; // 处理原因

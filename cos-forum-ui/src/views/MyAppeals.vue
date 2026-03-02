@@ -47,38 +47,50 @@
 
             <div v-else class="appeals-table-container">
               <el-table :data="appeals" style="width: 100%" :header-cell-style="{ background: '#f5f7fa' }">
-                <el-table-column prop="id" label="ID" width="80" align="center" />
-                <el-table-column label="申诉类型" width="120" align="center">
+                <el-table-column type="index" label="序号" width="60" align="center" />
+                <el-table-column label="申诉类型" width="100" align="center">
                   <template #default="{ row }">
                     <el-tag :type="getAppealTypeTag(row.type)" effect="plain">
                       {{ getAppealTypeName(row.type) }}
                     </el-tag>
                   </template>
                 </el-table-column>
-                <el-table-column prop="content" label="申诉内容" min-width="250" show-overflow-tooltip>
+                <el-table-column prop="content" label="申诉内容" min-width="140">
                   <template #default="{ row }">
-                    <div class="appeal-content-cell">
-                      <span class="content-text">{{ row.content }}</span>
-                      <div class="target-info" v-if="row.targetId">
-                        <span class="label">关联ID:</span> {{ row.targetId }}
-                      </div>
+                    <div class="appeal-content-wrapper">
+                      <div class="appeal-content-text">{{ row.content }}</div>
+                      <el-button 
+                        link 
+                        type="primary" 
+                        size="small" 
+                        @click="showAppealContent(row)"
+                      >
+                        查看
+                      </el-button>
                     </div>
                   </template>
                 </el-table-column>
-                <el-table-column label="状态" width="120" align="center">
+                <el-table-column label="状态" width="100" align="center">
                   <template #default="{ row }">
                     <el-tag :type="getAppealStatusColor(row.status)" effect="dark" round>
                       {{ getAppealStatusName(row.status) }}
                     </el-tag>
                   </template>
                 </el-table-column>
-                <el-table-column prop="handleReason" label="处理结果" min-width="200" show-overflow-tooltip>
+                <el-table-column label="处理结果" min-width="150">
                   <template #default="{ row }">
-                    <span v-if="row.handleReason" class="handle-reason">{{ row.handleReason }}</span>
-                    <span v-else class="pending-text">等待处理...</span>
+                    <span v-if="row.status === 0" class="pending-text">-</span>
+                    <el-tooltip 
+                      v-else-if="row.handleReason && row.handleReason.length > 10" 
+                      :content="row.handleReason" 
+                      placement="top"
+                    >
+                      <div class="handle-reason">{{ row.handleReason }}</div>
+                    </el-tooltip>
+                    <div v-else class="handle-reason">{{ row.handleReason || '无' }}</div>
                   </template>
                 </el-table-column>
-                <el-table-column prop="createdAt" label="提交时间" width="180" align="center">
+                <el-table-column prop="createdAt" label="提交时间" width="160" align="center">
                   <template #default="{ row }">
                     {{ formatTime(row.createdAt) }}
                   </template>
@@ -102,6 +114,44 @@
         </div>
       </div>
     </div>
+
+    <!-- 申诉内容详情弹窗 -->
+    <el-dialog
+      v-model="contentDialogVisible"
+      title="申诉详情"
+      width="500px"
+      append-to-body
+    >
+      <div class="appeal-detail-content">
+        <div class="detail-item">
+          <span class="label">申诉类型：</span>
+          <span class="value">{{ getAppealTypeName(currentAppeal?.type) }}</span>
+        </div>
+        <div class="detail-item">
+          <span class="label">提交时间：</span>
+          <span class="value">{{ formatTime(currentAppeal?.createdAt) }}</span>
+        </div>
+        <div class="detail-item">
+          <span class="label">状态：</span>
+          <el-tag :type="getAppealStatusColor(currentAppeal?.status)" size="small" effect="dark" round>
+            {{ getAppealStatusName(currentAppeal?.status) }}
+          </el-tag>
+        </div>
+        <div class="detail-item full-width">
+          <span class="label">申诉内容：</span>
+          <div class="value content-box">{{ currentAppeal?.content }}</div>
+        </div>
+        <div v-if="currentAppeal?.handleReason" class="detail-item full-width">
+          <span class="label">处理结果：</span>
+          <div class="value result-box">{{ currentAppeal?.handleReason }}</div>
+        </div>
+      </div>
+      <template #footer>
+        <span class="dialog-footer">
+          <el-button @click="contentDialogVisible = false">关闭</el-button>
+        </span>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -128,6 +178,8 @@ const pagination = ref({
   pageSize: 10,
   total: 0
 })
+const contentDialogVisible = ref(false)
+const currentAppeal = ref(null)
 
 const handleMenuSelect = (index) => {
   router.push(index)
@@ -157,6 +209,11 @@ const handleSizeChange = () => {
 
 const handlePageChange = () => {
   loadAppeals()
+}
+
+const showAppealContent = (row) => {
+  currentAppeal.value = row
+  contentDialogVisible.value = true
 }
 
 const getAppealTypeName = (type) => {
@@ -308,15 +365,73 @@ onMounted(() => {
   overflow: hidden;
 }
 
-.appeal-content-cell {
+.appeal-content-wrapper {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  align-items: center;
+  gap: 8px;
 }
 
-.content-text {
+.appeal-content-text {
+  max-width: 200px; 
   font-size: 14px;
   color: #303133;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.appeal-detail-content {
+  padding: 10px;
+}
+
+.detail-item {
+  display: flex;
+  margin-bottom: 16px;
+  line-height: 1.5;
+  align-items: center;
+}
+
+.detail-item.full-width {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.detail-item .label {
+  font-weight: bold;
+  width: 80px;
+  flex-shrink: 0;
+  color: #606266;
+}
+
+.detail-item .value {
+  color: #303133;
+}
+
+.detail-item .content-box {
+  background-color: #f5f7fa;
+  padding: 12px;
+  border-radius: 4px;
+  margin-top: 8px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  width: 100%;
+  max-height: 300px;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+
+.detail-item .result-box {
+  background-color: #f0f9eb;
+  padding: 12px;
+  border-radius: 4px;
+  margin-top: 8px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  width: 100%;
+  color: #67c23a;
+  box-sizing: border-box;
 }
 
 .target-info {
@@ -326,6 +441,10 @@ onMounted(() => {
 
 .handle-reason {
   color: #606266;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  width: 100%;
 }
 
 .pending-text {

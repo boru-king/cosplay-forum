@@ -130,69 +130,82 @@
         <el-col :xs="24" :sm="24" :md="7" :lg="7" :xl="7" class="hidden-sm-and-down">
           <div class="sidebar">
             <!-- 用户卡片 -->
-            <el-card class="sidebar-card user-card" shadow="hover">
+            <el-card class="sidebar-card user-card" :body-style="{ padding: '0px' }" shadow="hover">
               <div v-if="userStore.token" class="user-info-widget">
                 <div class="user-bg"></div>
-                <div class="user-main">
-                  <el-avatar :src="userStore.userInfo?.avatar" :size="64" class="user-avatar" />
-                  <div class="user-names">
-                    <div class="nickname">{{ userStore.userInfo?.nickname || userStore.userInfo?.username }}</div>
-                    <div class="role-badge">
-                      <el-tag size="small" effect="dark" round>
-                        {{ isAdmin ? '管理员' : 'Coser' }}
-                      </el-tag>
+                <div class="user-content-wrapper">
+                  <div class="user-main">
+                    <el-avatar :src="userStore.userInfo?.avatar" :size="64" class="user-avatar" />
+                    <div class="user-names">
+                      <div class="nickname">{{ userStore.userInfo?.nickname || userStore.userInfo?.username }}</div>
+                      <div class="role-badge">
+                        <el-tag size="small" effect="dark" round>
+                          {{ isAdmin ? '管理员' : 'Coser' }}
+                        </el-tag>
+                        <el-tag v-if="userStore.userInfo?.muted" size="small" type="danger" effect="dark" round style="margin-left: 4px;">
+                          禁言中
+                        </el-tag>
+                        <el-tag v-if="userStore.userInfo?.warnCount > 0" size="small" type="warning" effect="dark" round style="margin-left: 4px;">
+                          已警告
+                        </el-tag>
+                      </div>
                     </div>
                   </div>
-                </div>
-                <div class="user-stats-row">
-                  <div class="stat-item" @click="router.push(`/user/${userStore.userInfo.id}?tab=posts`)">
-                    <div class="num">{{ userStats.postCount }}</div>
-                    <div class="label">作品</div>
+                  <div class="user-stats-row">
+                    <div class="stat-item" @click="router.push(`/user/${userStore.userInfo.id}?tab=posts`)">
+                      <div class="num">{{ userStats.postCount }}</div>
+                      <div class="label">作品</div>
+                    </div>
+                    <div class="stat-item clickable" @click="showUserList('following')">
+                      <div class="num">{{ userStats.followingCount }}</div>
+                      <div class="label">关注</div>
+                    </div>
+                    <div class="stat-item clickable" @click="showUserList('followers')">
+                      <div class="num">{{ userStats.followerCount }}</div>
+                      <div class="label">粉丝</div>
+                    </div>
                   </div>
-                  <div class="stat-item clickable" @click="showUserList('following')">
-                    <div class="num">{{ userStats.followingCount }}</div>
-                    <div class="label">关注</div>
-                  </div>
-                  <div class="stat-item clickable" @click="showUserList('followers')">
-                    <div class="num">{{ userStats.followerCount }}</div>
-                    <div class="label">粉丝</div>
-                  </div>
-                </div>
-                <div class="user-actions">
-                  <el-button type="primary" round block @click="router.push('/posts/create')">
-                    <el-icon><EditPen /></el-icon> 发布作品
-                  </el-button>
-                  <div class="user-menu-grid">
-                    <div class="menu-item" @click="router.push(`/user/${userStore.userInfo.id}`)">
-                      <el-icon><User /></el-icon>
-                      <span>主页</span>
-                    </div>
-                    <div class="menu-item" @click="router.push('/favorites')">
-                      <el-icon><Star /></el-icon>
-                      <span>收藏</span>
-                    </div>
-                    <div class="menu-item" @click="router.push('/notifies')">
-                      <el-badge v-if="unreadCount > 0" :value="unreadCount" is-dot class="menu-badge">
-                        <el-icon><Bell /></el-icon>
-                      </el-badge>
-                      <el-icon v-else><Bell /></el-icon>
-                      <span>消息</span>
-                    </div>
-                    <div class="menu-item" @click="router.push('/profile')">
-                      <el-icon><Setting /></el-icon>
-                      <span>设置</span>
-                    </div>
-                    <div class="menu-item" @click="router.push('/appeals/my')">
-                      <el-icon><Warning /></el-icon>
-                      <span>申诉</span>
-                    </div>
-                    <div v-if="isAdmin" class="menu-item" @click="router.push('/admin')">
-                      <el-icon><Monitor /></el-icon>
-                      <span>管理</span>
-                    </div>
-                    <div class="menu-item logout" @click="handleLogout">
-                      <el-icon><SwitchButton /></el-icon>
-                      <span>退出</span>
+                  <div class="user-actions">
+                    <el-button 
+                      type="primary" 
+                      round 
+                      block 
+                      :disabled="userStore.userInfo?.muted"
+                      @click="router.push('/posts/create')">
+                      <el-icon><EditPen /></el-icon> 发布作品
+                    </el-button>
+                    <div class="user-menu-grid">
+                      <div class="menu-item" @click="router.push(`/user/${userStore.userInfo.id}`)">
+                        <el-icon><User /></el-icon>
+                        <span>主页</span>
+                      </div>
+                      <div class="menu-item" @click="router.push('/favorites')">
+                        <el-icon><Star /></el-icon>
+                        <span>收藏</span>
+                      </div>
+                      <div class="menu-item" @click="router.push('/notifies')">
+                        <el-badge v-if="unreadCount > 0" :value="unreadCount" is-dot class="menu-badge">
+                          <el-icon><Bell /></el-icon>
+                        </el-badge>
+                        <el-icon v-else><Bell /></el-icon>
+                        <span>消息</span>
+                      </div>
+                      <div class="menu-item" @click="router.push('/profile')">
+                        <el-icon><Setting /></el-icon>
+                        <span>设置</span>
+                      </div>
+                      <div class="menu-item" @click="router.push('/appeals/my')">
+                        <el-icon><Warning /></el-icon>
+                        <span>申诉</span>
+                      </div>
+                      <div v-if="isAdmin" class="menu-item" @click="router.push('/admin')">
+                        <el-icon><Monitor /></el-icon>
+                        <span>管理</span>
+                      </div>
+                      <div class="menu-item logout" @click="handleLogout">
+                        <el-icon><SwitchButton /></el-icon>
+                        <span>退出</span>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -348,6 +361,10 @@ onUnmounted(() => {
   }
 })
 
+// 登录状态下，首页挂载时刷新一次用户资料，确保禁言/封禁状态及时更新
+if (userStore.token) {
+  userStore.getProfile().catch(() => {})
+}
 
 
 // 状态管理
@@ -689,8 +706,8 @@ loadUserSearch()
   overflow: hidden;
 }
 
-.sidebar-card.user-card :deep(.el-card__body) {
-  padding: 8px;
+.user-content-wrapper {
+  padding: 6px;
 }
 
 .card-header {
@@ -714,7 +731,6 @@ loadUserSearch()
 .user-bg {
   height: 60px;
   background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-  margin: -8px -8px 0;
 }
 
 .user-main {
@@ -749,15 +765,16 @@ loadUserSearch()
 .user-stats-row {
   display: flex;
   justify-content: space-between;
-  margin: 20px 0;
-  padding: 0 8px;
-  gap: 16px;
+  margin: 16px 0;
+  padding: 0 4px;
+  gap: 12px;
 }
 
 .stat-item {
   text-align: center;
   cursor: pointer;
   transition: opacity 0.2s;
+  flex: 1;
 }
 
 .stat-item:hover .num,
@@ -799,17 +816,18 @@ loadUserSearch()
 }
 
 .user-actions {
-  margin-top: 16px;
+  margin-top: 12px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 20px;
+  padding: 0 2px;
 }
 
 .user-menu-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 14px;
-  padding: 0 4px 10px;
+  gap: 20px;
+  padding: 0 0 8px;
 }
 
 .menu-item {
@@ -817,7 +835,7 @@ loadUserSearch()
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 8px 4px;
+  padding: 6px 2px;
   cursor: pointer;
   border-radius: 8px;
   transition: all 0.2s;
@@ -855,4 +873,6 @@ loadUserSearch()
   line-height: 1.8;
   padding: 0 10px;
 }
+
+/* Overrides block removed */
 </style>

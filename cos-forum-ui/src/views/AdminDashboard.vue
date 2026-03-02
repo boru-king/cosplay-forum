@@ -242,8 +242,11 @@
                 <el-table-column label="被举报内容" min-width="200">
                   <template #default="{ row }">
                     <div class="report-content">
-                      <el-tag size="small" effect="plain">{{ row.targetType }}</el-tag>
-                      <span class="content-link" @click="handleViewContent(row)">{{ row.targetContent }}</span>
+                      <el-tag size="small" effect="plain" :type="row.targetType === 'POST' ? 'primary' : 'success'">
+                        {{ row.targetType === 'POST' ? '作品' : '评论' }}
+                      </el-tag>
+                      <span class="content-link">{{ row.targetContent }}</span>
+                      <el-button link type="primary" size="small" @click="handleViewContent(row)">查看</el-button>
                     </div>
                   </template>
                 </el-table-column>
@@ -436,24 +439,34 @@
 
             <el-table :data="appeals" v-loading="appealLoading" :header-cell-style="{ background: '#f5f7fa' }">
               <el-table-column prop="id" label="ID" width="80" align="center" />
-              <el-table-column prop="username" label="申诉用户" width="150">
+              <el-table-column prop="username" label="申诉用户" width="180">
                 <template #default="{ row }">
                   <div class="user-cell">
-                    <el-avatar :size="24" :src="sanitizeAvatar(row.userAvatar)">{{ row.username?.charAt(0) }}</el-avatar>
-                    <span style="margin-left: 8px">{{ row.username }}</span>
+                    <el-avatar :size="32" :src="sanitizeAvatar(row.avatar)">{{ (row.nickname || row.username || '').charAt(0) }}</el-avatar>
+                    <span class="username">{{ row.nickname || row.username }}</span>
                   </div>
                 </template>
               </el-table-column>
               <el-table-column prop="type" label="申诉类型" width="120">
                 <template #default="{ row }">
                   <el-tag effect="plain" :type="row.type === 0 ? 'warning' : 'info'">
-                    {{ getAppealTypeName ? getAppealTypeName(row.type) : (row.type === 0 ? '账号申诉' : '内容申诉') }}
+                    {{ getAppealTypeName(row.type, row.punishType) }}
                   </el-tag>
                 </template>
               </el-table-column>
               <el-table-column prop="content" label="申诉理由" min-width="200">
                 <template #default="{ row }">
-                  <div class="appeal-content">{{ row.content }}</div>
+                  <div class="appeal-content-wrapper">
+                    <div class="appeal-content-text">{{ row.content }}</div>
+                    <el-button 
+                      link 
+                      type="primary" 
+                      size="small" 
+                      @click="showAppealContent(row)"
+                    >
+                      查看
+                    </el-button>
+                  </div>
                 </template>
               </el-table-column>
               <el-table-column prop="status" label="状态" width="100" align="center">
@@ -833,37 +846,122 @@
 
     <!-- 举报内容详情对话框 -->
     <el-dialog v-model="contentDialogVisible" title="举报内容详情" width="600px">
-      <div style="white-space: pre-wrap; max-height: 500px; overflow-y: auto; padding: 10px; background-color: #f5f7fa; border-radius: 4px;">
-        <div v-for="(segment, index) in parsedContentSegments" :key="index" style="margin-bottom: 10px;">
-          <template v-if="segment.type === 'text'">
-            <div v-html="formatText(segment.content)"></div>
-          </template>
-          <template v-else-if="segment.type === 'image'">
-            <el-image
-              :src="segment.content"
-              :preview-src-list="[segment.content]"
-              fit="contain"
-              style="max-width: 100%; max-height: 300px; border-radius: 4px; display: block; margin: 5px 0;"
-            />
-          </template>
+      <div class="report-detail-container">
+        <div class="detail-section">
+          <div class="section-title">举报信息</div>
+          <div class="info-grid">
+            <div class="info-item">
+              <span class="label">举报人：</span>
+              <span class="value">{{ currentReportRow?.reporterName || '未知' }}</span>
+            </div>
+            <div class="info-item">
+              <span class="label">举报时间：</span>
+              <span class="value">{{ formatDate(currentReportRow?.createdAt) }}</span>
+            </div>
+            <div class="info-item">
+              <span class="label">举报原因：</span>
+              <el-tag type="danger" size="small" effect="light">{{ currentReportRow?.reason }}</el-tag>
+            </div>
+            <div class="info-item">
+              <span class="label">内容类型：</span>
+              <el-tag size="small">{{ currentReportRow?.targetType === 'POST' ? '帖子' : '评论' }}</el-tag>
+            </div>
+          </div>
         </div>
-        
-        <div v-if="currentImages && currentImages.length > 0 && !hasInlineImages" style="border-top: 1px solid #e4e7ed; padding-top: 10px;">
-          <p style="margin-bottom: 10px; color: #606266;">相关图片：</p>
-          <div style="display: flex; flex-wrap: wrap; gap: 10px;">
-            <el-image
-              v-for="(img, index) in currentImages"
-              :key="index"
-              :src="img"
-              :preview-src-list="currentImages"
-              fit="cover"
-              style="width: 100px; height: 100px; border-radius: 4px;"
-            />
+
+        <div class="detail-section">
+          <div class="section-title">被举报内容</div>
+          <div class="content-preview-box">
+            <div v-if="parsedContentSegments.title" class="content-title">
+              {{ parsedContentSegments.title }}
+            </div>
+            <template v-if="parsedContentSegments.segments.length > 0">
+              <div v-for="(segment, index) in parsedContentSegments.segments" :key="index" class="content-segment">
+                <template v-if="segment.type === 'text'">
+                  <div class="text-content" v-html="formatText(segment.content)"></div>
+                </template>
+                <template v-else-if="segment.type === 'image'">
+                  <div class="image-wrapper">
+                    <el-image
+                      :src="segment.content"
+                      :preview-src-list="[segment.content]"
+                      fit="contain"
+                      class="content-image"
+                      loading="lazy"
+                    >
+                      <template #error>
+                        <div class="image-error">
+                          <el-icon><Picture /></el-icon>
+                          <span>图片加载失败</span>
+                        </div>
+                      </template>
+                    </el-image>
+                  </div>
+                </template>
+              </div>
+            </template>
+            <div v-else class="empty-content">
+              暂无内容或内容已被删除
+            </div>
+            
+            <div v-if="currentImages && currentImages.length > 0 && !hasInlineImages" class="extra-images">
+              <div class="extra-images-title">相关图片：</div>
+              <div class="image-grid">
+                <el-image
+                  v-for="(img, index) in currentImages"
+                  :key="index"
+                  :src="img"
+                  :preview-src-list="currentImages"
+                  fit="cover"
+                  class="extra-image"
+                />
+              </div>
+            </div>
           </div>
         </div>
       </div>
       <template #footer>
-        <el-button @click="contentDialogVisible = false">关闭</el-button>
+        <span class="dialog-footer">
+          <el-button @click="contentDialogVisible = false">关闭</el-button>
+          <el-button 
+            type="primary" 
+            @click="handleProcessReport(currentReportRow, 2)"
+            v-if="currentReportRow?.status === 0"
+          >
+            去处理
+          </el-button>
+        </span>
+      </template>
+    </el-dialog>
+    <!-- 申诉内容详情弹窗 -->
+    <el-dialog
+      v-model="appealContentDialog.visible"
+      title="申诉详情"
+      width="500px"
+      append-to-body
+    >
+      <div class="appeal-detail-content">
+        <div class="detail-item">
+          <span class="label">申诉用户：</span>
+          <span class="value">{{ appealContentDialog.row?.nickname || appealContentDialog.row?.username }}</span>
+        </div>
+        <div class="detail-item">
+          <span class="label">申诉类型：</span>
+          <span class="value">{{ getAppealTypeName(appealContentDialog.row?.type, appealContentDialog.row?.punishType) }}</span>
+        </div>
+        <div class="detail-item">
+          <span class="label">提交时间：</span>
+          <span class="value">{{ formatTime(appealContentDialog.row?.createdAt) }}</span>
+        </div>
+        <div class="detail-item full-width">
+          <span class="label">申诉理由：</span>
+          <div class="value content-box">{{ appealContentDialog.row?.content }}</div>
+        </div>
+      </div>
+      <template #footer>
+        <span class="dialog-footer">
+          <el-button @click="appealContentDialog.visible = false">关闭</el-button>
+        </span>
       </template>
     </el-dialog>
   </div>
@@ -961,6 +1059,10 @@ const appealRejectDialog = ref({
   visible: false,
   appealId: null,
   reason: ''
+})
+const appealContentDialog = ref({
+  visible: false,
+  row: null
 })
 
 // 用户管理相关
@@ -1499,15 +1601,12 @@ const confirmRejectAppeal = async () => {
   }
 }
 
-const getAppealTypeName = (type) => {
-  const typeMap = {
-    punish: '处罚申诉',
-    post: '作品申诉',
-    comment: '评论申诉',
-    account: '账号申诉'
-  }
-  return typeMap[type] || type
+const showAppealContent = (row) => {
+  appealContentDialog.value.row = row
+  appealContentDialog.value.visible = true
 }
+
+
 
 const getAppealStatusName = (status) => {
   const statusMap = {
@@ -1613,6 +1712,7 @@ const reportsLoading = ref(false)
 const contentDialogVisible = ref(false)
 const currentContent = ref('')
 const currentImages = ref([])
+const currentReportRow = ref(null)
 
 // 解析内容的计算属性
 const parsedContentSegments = computed(() => {
@@ -1620,12 +1720,37 @@ const parsedContentSegments = computed(() => {
   const regex = /\[img:(.*?)\]/g
   let lastIndex = 0
   let match
+  let title = ''
+  let content = ''
+  
+  const rawContent = currentContent.value || ''
 
-  if (!currentContent.value) return []
+  // 如果是帖子，尝试分离标题和内容
+  if (currentReportRow.value?.targetType === 'POST') {
+    // 优先使用 row 中的 title 字段（如果后端提供了）
+    if (currentReportRow.value.targetTitle) {
+      title = currentReportRow.value.targetTitle
+      content = rawContent
+    } else {
+      // 尝试从内容的第一行提取标题
+      const firstLineEnd = rawContent.indexOf('\n')
+      if (firstLineEnd > 0) {
+        title = rawContent.substring(0, firstLineEnd).trim()
+        content = rawContent.substring(firstLineEnd + 1).trim()
+      } else {
+        // 如果没有换行，可能全部是标题或者全部是内容，这里暂且当作内容
+        content = rawContent
+      }
+    }
+  } else {
+    content = rawContent
+  }
 
-  while ((match = regex.exec(currentContent.value)) !== null) {
+  if (!content) return { title, segments: [] }
+
+  while ((match = regex.exec(content)) !== null) {
     if (match.index > lastIndex) {
-      const text = currentContent.value.substring(lastIndex, match.index)
+      const text = content.substring(lastIndex, match.index)
       if (text) {
         segments.push({ type: 'text', content: text })
       }
@@ -1634,18 +1759,19 @@ const parsedContentSegments = computed(() => {
     lastIndex = regex.lastIndex
   }
 
-  if (lastIndex < currentContent.value.length) {
-    segments.push({ type: 'text', content: currentContent.value.substring(lastIndex) })
+  if (lastIndex < content.length) {
+    segments.push({ type: 'text', content: content.substring(lastIndex) })
   }
 
-  return segments
+  return { title, segments }
 })
 
 const hasInlineImages = computed(() => {
-  return parsedContentSegments.value.some(segment => segment.type === 'image')
+  return parsedContentSegments.value.segments.some(segment => segment.type === 'image')
 })
 
 const handleViewContent = (row) => {
+  currentReportRow.value = row
   currentContent.value = row.fullContent || row.targetContent || '无内容'
   try {
     currentImages.value = row.images ? JSON.parse(row.images) : []
@@ -1806,6 +1932,25 @@ const handleUserActionConfirm = async () => {
 // 兼容对话框确认按钮绑定的名称
 const confirmUserAction = async () => {
   await handleUserActionConfirm()
+}
+
+const getAppealTypeName = (type, punishType) => {
+  if (type === 'punish' && punishType) {
+    const map = {
+      'warn': '警告申诉',
+      'mute': '禁言申诉',
+      'ban': '封禁申诉'
+    }
+    return map[punishType] || '处罚申诉'
+  }
+  
+  const map = {
+    'post': '作品申诉',
+    'comment': '评论申诉',
+    'account': '账号申诉',
+    'punish': '处罚申诉'
+  }
+  return map[type] || '未知申诉'
 }
 
 const getRoleName = (role) => {
@@ -2084,6 +2229,20 @@ onMounted(() => {
   margin-bottom: 24px;
 }
 
+.report-content {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.content-link {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-regular);
+}
+
 .section-header .left {
   display: flex;
   align-items: center;
@@ -2295,6 +2454,211 @@ onMounted(() => {
   gap: 12px;
   font-size: 14px;
   color: #606266;
+}
+
+/* 统一用户单元格样式 */
+.user-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.username {
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.truncate-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.appeal-content-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.appeal-content-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  color: var(--text-regular);
+}
+
+.appeal-detail-content {
+  padding: 10px;
+}
+
+.detail-item {
+  display: flex;
+  margin-bottom: 16px;
+  line-height: 1.5;
+}
+
+.detail-item.full-width {
+  flex-direction: column;
+}
+
+.detail-item .label {
+  font-weight: bold;
+  width: 80px;
+  flex-shrink: 0;
+  color: #606266;
+}
+
+.detail-item .value {
+  color: #303133;
+}
+
+.detail-item .content-box {
+  background-color: #f5f7fa;
+  padding: 12px;
+  border-radius: 4px;
+  margin-top: 8px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.report-detail-container {
+  padding: 0;
+}
+
+.detail-section {
+  margin-bottom: 24px;
+}
+
+.section-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #303133;
+  margin-bottom: 12px;
+  padding-left: 10px;
+  border-left: 4px solid var(--primary-color);
+  line-height: 1.4;
+}
+
+.info-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  background-color: #f8f9fa;
+  padding: 16px;
+  border-radius: 4px;
+}
+
+.info-item {
+  display: flex;
+  align-items: center;
+}
+
+.info-item .label {
+  color: #909399;
+  width: 70px;
+  flex-shrink: 0;
+}
+
+.info-item .value {
+  color: #606266;
+  font-weight: 500;
+}
+
+.content-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: #303133;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #ebeef5;
+}
+
+.content-preview-box {
+  background-color: #fff;
+  border: 1px solid #ebeef5;
+  border-radius: 4px;
+  padding: 16px;
+  max-height: 400px;
+  overflow-y: auto;
+}
+
+.content-segment {
+  margin-bottom: 12px;
+}
+
+.text-content {
+  line-height: 1.6;
+  color: #303133;
+  white-space: pre-wrap;
+}
+
+.image-wrapper {
+  margin-top: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  background-color: #f5f7fa;
+  display: inline-block;
+  max-width: 100%;
+}
+
+.content-image {
+  max-width: 100%;
+  max-height: 300px;
+  display: block;
+}
+
+.image-error {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  height: 100px;
+  color: #909399;
+  font-size: 12px;
+  gap: 8px;
+}
+
+.extra-images {
+  margin-top: 20px;
+  border-top: 1px dashed #dcdfe6;
+  padding-top: 16px;
+}
+
+.extra-images-title {
+  font-weight: 500;
+  color: #606266;
+  margin-bottom: 12px;
+}
+
+.image-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: 12px;
+}
+
+.extra-image {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 4px;
+  border: 1px solid #ebeef5;
+  transition: transform 0.2s;
+}
+
+.extra-image:hover {
+  transform: scale(1.02);
+}
+
+.empty-content {
+  color: #909399;
+  text-align: center;
+  padding: 30px 0;
 }
 
 .stat-circle {

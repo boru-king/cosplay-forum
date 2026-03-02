@@ -33,7 +33,7 @@
             <el-input 
               v-model="form.password" 
               type="password" 
-              placeholder="设置密码 (至少6位)" 
+              placeholder="设置密码 (6-16位)" 
               show-password 
               prefix-icon="Lock"
             />
@@ -117,7 +117,7 @@ const rules = {
   ],
   password: [
     { required: true, message: '请输入密码', trigger: 'blur' },
-    { min: 6, message: '密码长度至少6个字符', trigger: 'blur' }
+    { min: 6, max: 16, message: '密码长度为6-16个字符', trigger: 'blur' }
   ],
   confirmPassword: [
     { required: true, message: '请再次输入密码', trigger: 'blur' },

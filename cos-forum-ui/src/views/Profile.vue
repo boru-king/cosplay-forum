@@ -271,7 +271,7 @@
             v-model="passwordForm.newPassword" 
             type="password" 
             show-password 
-            placeholder="请输入新密码（6-64位）"
+            placeholder="请输入新密码（6-16位）"
           />
         </el-form-item>
         <el-form-item label="确认新密码" prop="confirmPassword">
@@ -334,7 +334,7 @@ const passwordRules = {
   oldPassword: [{ required: true, message: '请输入旧密码', trigger: 'blur' }],
   newPassword: [
     { required: true, message: '请输入新密码', trigger: 'blur' },
-    { min: 6, max: 64, message: '长度在 6 到 64 个字符', trigger: 'blur' }
+    { min: 6, max: 16, message: '长度在 6 到 16 个字符', trigger: 'blur' }
   ],
   confirmPassword: [{ validator: validatePass2, trigger: 'blur' }]
 }

@@ -10,6 +10,6 @@ public class ChangePasswordRequest {
     private String oldPassword;
 
     @NotBlank(message = "New password cannot be empty")
-    @Size(min = 6, max = 64, message = "New password must be between 6 and 64 characters")
+    @Size(min = 6, max = 16, message = "New password must be between 6 and 16 characters")
     private String newPassword;
 }

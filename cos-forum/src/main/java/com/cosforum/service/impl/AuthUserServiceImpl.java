@@ -164,6 +164,7 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
                 .birthday(user.getBirthday())
                 .status(user.getStatus())
                 .muted(isUserMuted(user.getId()))
+                .warnCount(getWarnCount(user.getId()))
                 .tags(user.getTags())
                 .homepageConfig(homepageConfig)
                 .roles(roles)
@@ -200,6 +201,7 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
                 .birthday(user.getBirthday())
                 .status(user.getStatus())
                 .muted(isUserMuted(user.getId()))
+                .warnCount(getWarnCount(user.getId()))
                 .tags(user.getTags())
                 .homepageConfig(homepageConfig)
                 .roles(roles)
@@ -214,6 +216,16 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
                         .and(w -> w.isNull(com.cosforum.entity.Punish::getEndAt)
                                 .or().gt(com.cosforum.entity.Punish::getEndAt, java.time.LocalDateTime.now())));
         return !activeMutes.isEmpty();
+    }
+
+    private Integer getWarnCount(Long userId) {
+        Long count = punishMapper.selectCount(
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.cosforum.entity.Punish>()
+                        .eq(com.cosforum.entity.Punish::getUserId, userId)
+                        .eq(com.cosforum.entity.Punish::getType, "warn")
+                        .and(w -> w.isNull(com.cosforum.entity.Punish::getEndAt)
+                                .or().gt(com.cosforum.entity.Punish::getEndAt, java.time.LocalDateTime.now())));
+        return count != null ? count.intValue() : 0;
     }
 
     @Override

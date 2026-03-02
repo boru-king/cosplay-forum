@@ -55,6 +55,7 @@
                   v-model="form.targetId"
                   placeholder="请选择要申诉的作品"
                   filterable
+                  clearable
                   style="width: 100%"
                   :loading="loadingPosts"
                   no-data-text="暂无被驳回或下架的作品"
@@ -62,7 +63,7 @@
                   <el-option
                     v-for="post in rejectedPosts"
                     :key="post.id"
-                    :label="`${post.title} (ID: ${post.id})`"
+                    :label="post.title"
                     :value="post.id"
                   >
                     <div class="select-option-item">
@@ -75,9 +76,6 @@
                     </div>
                   </el-option>
                 </el-select>
-                <div class="form-tip">
-                  <el-icon><InfoFilled /></el-icon> 仅显示您被驳回或下架的作品
-                </div>
               </el-form-item>
               
               <!-- 评论选择 -->
@@ -97,21 +95,17 @@
                   <el-option
                     v-for="comment in appealableComments"
                     :key="comment.id"
-                    :label="`评论ID: ${comment.id} - ${comment.content ? comment.content.substring(0, 20) : ''}...`"
+                    :label="comment.content ? (comment.content.length > 30 ? comment.content.substring(0, 30) + '...' : comment.content) : '无内容'"
                     :value="comment.id"
                   >
                     <div class="select-option-item">
+                      <div class="option-title truncate-text">{{ comment.content || '无内容' }}</div>
                       <div class="option-meta">
-                        ID: {{ comment.id }} | 
-                        时间: {{ formatTime(comment.createdAt) }}
+                        ID: {{ comment.id }} | 时间: {{ formatTime(comment.createdAt) }}
                       </div>
-                      <div class="option-content truncate-text">{{ comment.content }}</div>
                     </div>
                   </el-option>
                 </el-select>
-                <div class="form-tip">
-                  <el-icon><InfoFilled /></el-icon> 仅显示您被删除或隐藏的评论
-                </div>
               </el-form-item>
               
               <!-- 处罚记录选择 -->
@@ -123,6 +117,7 @@
                 <el-select
                   v-model="form.targetId"
                   placeholder="请选择要申诉的处罚记录"
+                  filterable
                   style="width: 100%"
                   :loading="loadingPunishments"
                   no-data-text="暂无处罚记录"
@@ -130,13 +125,13 @@
                   <el-option
                     v-for="punish in punishments"
                     :key="punish.id"
-                    :label="`${punish.reason} (ID: ${punish.id})`"
+                    :label="getPunishLabel(punish)"
                     :value="punish.id"
                   >
                     <div class="select-option-item">
-                      <div class="option-title">{{ punish.reason }}</div>
+                      <div class="option-title">{{ getPunishType(punish.type) }}</div>
                       <div class="option-meta">
-                        ID: {{ punish.id }} | 
+                        原因: {{ punish.reason }} | 
                         时间: {{ formatTime(punish.createdAt) }}
                       </div>
                     </div>
@@ -283,6 +278,19 @@ const getPostStatusText = (status) => {
     3: '已下架'
   }
   return statusMap[status] || '未知'
+}
+
+const getPunishType = (type) => {
+  const map = {
+    'warn': '警告',
+    'mute': '禁言',
+    'ban': '封禁'
+  }
+  return map[type] || type
+}
+
+const getPunishLabel = (punish) => {
+  return `${getPunishType(punish.type)}`
 }
 
 const formatTime = (time) => {

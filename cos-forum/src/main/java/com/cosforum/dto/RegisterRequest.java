@@ -16,7 +16,7 @@ public class RegisterRequest {
     private String email;
 
     @NotBlank(message = "password is required")
-    @Size(min = 6, max = 64, message = "password length 6-64")
+    @Size(min = 6, max = 16, message = "password length 6-16")
     private String password;
 
     private String nickname;

@@ -714,14 +714,24 @@ public class AdminServiceImpl implements AdminService {
             User user = userMapper.selectById(appeal.getUserId());
             User handler = appeal.getHandlerId() != null ? userMapper.selectById(appeal.getHandlerId()) : null;
             
+            String punishType = null;
+            if ("punish".equals(appeal.getType()) && appeal.getPunishId() != null) {
+                Punish punish = punishMapper.selectById(appeal.getPunishId());
+                if (punish != null) {
+                    punishType = punish.getType();
+                }
+            }
+            
             return AppealResponse.builder()
                     .id(appeal.getId())
                     .userId(appeal.getUserId())
                     .username(user != null ? user.getUsername() : null)
                     .nickname(user != null ? user.getNickname() : null)
+                    .avatar(user != null ? user.getAvatar() : null)
                     .punishId(appeal.getPunishId())
                     .targetId(appeal.getTargetId())
                     .type(appeal.getType())
+                    .punishType(punishType)
                     .content(appeal.getContent())
                     .status(appeal.getStatus())
                     .handleReason(appeal.getHandleReason())
@@ -750,14 +760,24 @@ public class AdminServiceImpl implements AdminService {
             User user = userMapper.selectById(appeal.getUserId());
             User handler = appeal.getHandlerId() != null ? userMapper.selectById(appeal.getHandlerId()) : null;
             
+            String punishType = null;
+            if ("punish".equals(appeal.getType()) && appeal.getPunishId() != null) {
+                Punish punish = punishMapper.selectById(appeal.getPunishId());
+                if (punish != null) {
+                    punishType = punish.getType();
+                }
+            }
+            
             return AppealResponse.builder()
                     .id(appeal.getId())
                     .userId(appeal.getUserId())
                     .username(user != null ? user.getUsername() : null)
                     .nickname(user != null ? user.getNickname() : null)
+                    .avatar(user != null ? user.getAvatar() : null)
                     .punishId(appeal.getPunishId())
                     .targetId(appeal.getTargetId())
                     .type(appeal.getType())
+                    .punishType(punishType)
                     .content(appeal.getContent())
                     .status(appeal.getStatus())
                     .handleReason(appeal.getHandleReason())
