@@ -63,6 +63,8 @@ public class AdminServiceImpl implements AdminService {
     private final ReportMapper reportMapper;
     private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
     private final com.cosforum.service.NotifyService notifyService;
+    private final com.cosforum.mapper.RoleMapper roleMapper;
+    private final com.cosforum.mapper.UserRoleMapper userRoleMapper;
 
     @org.springframework.beans.factory.annotation.Value("${file.upload.path:./uploads}")
     private String uploadPath;
@@ -84,7 +86,9 @@ public class AdminServiceImpl implements AdminService {
             OpLogMapper opLogMapper,
             ReportMapper reportMapper,
             ObjectMapper objectMapper,
-            com.cosforum.service.NotifyService notifyService) {
+            com.cosforum.service.NotifyService notifyService,
+            com.cosforum.mapper.RoleMapper roleMapper,
+            com.cosforum.mapper.UserRoleMapper userRoleMapper) {
         this.postMapper = postMapper;
         this.postService = postService;
         this.userMapper = userMapper;
@@ -102,6 +106,8 @@ public class AdminServiceImpl implements AdminService {
         this.reportMapper = reportMapper;
         this.objectMapper = objectMapper;
         this.notifyService = notifyService;
+        this.roleMapper = roleMapper;
+        this.userRoleMapper = userRoleMapper;
     }
 
     @Override
@@ -921,8 +927,27 @@ public class AdminServiceImpl implements AdminService {
     @Override
     public IPage<UserResponse> getUserList(Integer page, Integer pageSize, String keyword) {
         Page<User> userPage = new Page<>(page, pageSize);
+        
+        // 1. 获取管理员角色的 ID (code 为 'ADMIN')
+        Role adminRole = roleMapper.selectOne(new LambdaQueryWrapper<Role>().eq(Role::getCode, "ADMIN"));
+        List<Long> adminUserIds = new ArrayList<>();
+        if (adminRole != null) {
+            // 2. 找出所有具有该角色 ID 的用户 ID
+            adminUserIds = userRoleMapper.selectList(
+                    new LambdaQueryWrapper<UserRole>()
+                            .eq(UserRole::getRoleId, adminRole.getId()))
+                    .stream()
+                    .map(UserRole::getUserId)
+                    .collect(Collectors.toList());
+        }
+
         LambdaQueryWrapper<User> wrapper = new LambdaQueryWrapper<User>()
                 .orderByDesc(User::getCreatedAt);
+        
+        // 3. 排除管理员用户
+        if (!adminUserIds.isEmpty()) {
+            wrapper.notIn(User::getId, adminUserIds);
+        }
         
         if (keyword != null && !keyword.trim().isEmpty()) {
             wrapper.and(w -> w.like(User::getUsername, keyword)

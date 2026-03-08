@@ -94,13 +94,6 @@
                            <el-tag effect="plain" round>{{ row.name }}</el-tag>
                          </template>
                        </el-table-column>
-                       <el-table-column prop="type" label="类型" width="120">
-                         <template #default="{ row }">
-                           <el-tag :type="getTagTypeColor ? getTagTypeColor(row.type) : ''" size="small" effect="light">
-                             {{ getTagTypeName ? getTagTypeName(row.type) : row.type }}
-                           </el-tag>
-                         </template>
-                       </el-table-column>
                        <el-table-column prop="hotScore" label="热度" align="right">
                          <template #default="{ row }">
                             <div class="hot-score">
@@ -168,13 +161,17 @@
 
             <el-card shadow="never" class="table-card">
               <el-table :data="publishedPosts" v-loading="publishedLoading" :header-cell-style="{ background: '#f5f7fa' }">
-                <el-table-column prop="id" label="ID" width="80" align="center" />
+                <el-table-column label="序号" width="80" align="center">
+                  <template #default="{ $index }">
+                    {{ getPublishedIndex($index) }}
+                  </template>
+                </el-table-column>
                 <el-table-column prop="title" label="标题" min-width="200">
                   <template #default="{ row }">
                     <span class="post-title" @click="handleViewPost(row)">{{ row.title }}</span>
                   </template>
                 </el-table-column>
-                <el-table-column prop="authorName" label="作者" width="150" />
+                <el-table-column prop="authorNickname" label="作者" width="150" />
                 <el-table-column label="数据" width="180">
                   <template #default="{ row }">
                     <div class="post-stats">
@@ -186,13 +183,6 @@
                 <el-table-column prop="section" label="板块" width="100">
                   <template #default="{ row }">
                     <el-tag size="small" effect="plain">{{ getSectionLabel(row.section) }}</el-tag>
-                  </template>
-                </el-table-column>
-                <el-table-column prop="status" label="状态" width="100">
-                  <template #default="{ row }">
-                    <el-tag :type="getStatusType(row.status)" size="small" effect="dark">
-                      {{ getStatusText(row.status) }}
-                    </el-tag>
                   </template>
                 </el-table-column>
                 <el-table-column prop="createdAt" label="发布时间" width="180">
@@ -319,8 +309,12 @@
 
             <el-card shadow="never" class="table-card">
               <el-table :data="users" v-loading="userLoading" :header-cell-style="{ background: '#f5f7fa' }">
-                <el-table-column prop="id" label="ID" width="80" align="center" />
-                <el-table-column label="用户" width="200">
+                <el-table-column label="序号" width="80" align="center">
+                  <template #default="{ $index }">
+                    {{ getUserIndex($index) }}
+                  </template>
+                </el-table-column>
+                <el-table-column label="用户" min-width="200">
                   <template #default="{ row }">
                     <div class="user-cell">
                     <el-avatar :size="32" :src="sanitizeAvatar(row.avatar)">{{ row.nickname?.charAt(0) }}</el-avatar>
@@ -331,22 +325,7 @@
                     </div>
                   </template>
                 </el-table-column>
-                <el-table-column prop="email" label="邮箱" width="180" show-overflow-tooltip />
-                <el-table-column label="角色" width="150">
-                  <template #default="{ row }">
-                    <div class="role-tags">
-                      <el-tag
-                        v-for="role in row.roles"
-                        :key="role"
-                        :type="getRoleType(role)"
-                        size="small"
-                        effect="plain"
-                      >
-                        {{ getRoleName(role) }}
-                      </el-tag>
-                    </div>
-                  </template>
-                </el-table-column>
+                <el-table-column prop="email" label="邮箱" min-width="200" show-overflow-tooltip />
                 <el-table-column label="状态" width="240">
                   <template #default="{ row }">
                     <el-tag :type="row.status === 0 ? 'success' : 'danger'" size="small" effect="dark">
@@ -1442,7 +1421,15 @@ const handlePublishedPageChange = () => {
   loadPublishedPosts()
 }
 
-const handleViewPost = (post) => {
+const getPublishedIndex = (index) => {
+   return publishedPagination.value.total - (publishedPagination.value.page - 1) * publishedPagination.value.pageSize - index
+ }
+ 
+ const getUserIndex = (index) => {
+   return userPagination.value.total - (userPagination.value.page - 1) * userPagination.value.pageSize - index
+ }
+ 
+ const handleViewPost = (post) => {
   // 在新窗口打开作品详情
   window.open(`/posts/${post.id}`, '_blank')
 }
@@ -1664,26 +1651,6 @@ const getStatusText = (status) => {
 const getSectionLabel = (section) => {
   if (section === '其他') return '闲聊'
   return section
-}
-
-const getTagTypeName = (type) => {
-  const typeMap = {
-    role: '角色',
-    series: '番剧',
-    style: '风格',
-    custom: '自定义'
-  }
-  return typeMap[type] || type
-}
-
-const getTagTypeColor = (type) => {
-  const colorMap = {
-    role: 'success',
-    series: 'warning',
-    style: 'info',
-    custom: ''
-  }
-  return colorMap[type] || ''
 }
 
 const formatText = (text) => {

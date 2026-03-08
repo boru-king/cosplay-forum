@@ -31,6 +31,7 @@ public class AdminController {
     private final UserMapper userMapper;
     private final OpLogUtil opLogUtil;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public AdminController(AdminService adminService, UserMapper userMapper, OpLogUtil opLogUtil) {
         this.adminService = adminService;
         this.userMapper = userMapper;

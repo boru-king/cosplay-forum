@@ -12,12 +12,12 @@ import java.util.Map;
 @Mapper
 public interface PostTagMapper extends BaseMapper<PostTag> {
     
-    @Select("SELECT pt.tag_id, t.name, t.type, COUNT(pt.post_id) as usage_count, COALESCE(SUM(p.hot_score), 0) as total_hot_score " +
+    @Select("SELECT pt.tag_id, t.name, COUNT(pt.post_id) as usage_count, COALESCE(SUM(p.hot_score), 0) as total_hot_score " +
             "FROM post_tag pt " +
             "LEFT JOIN post p ON pt.post_id = p.id " +
             "LEFT JOIN tag t ON pt.tag_id = t.id " +
             "WHERE p.status = 0 " +
-            "GROUP BY pt.tag_id, t.name, t.type " +
+            "GROUP BY pt.tag_id, t.name " +
             "ORDER BY total_hot_score DESC " +
             "LIMIT #{limit}")
     List<Map<String, Object>> selectTagStatistics(@Param("limit") int limit);
@@ -30,7 +30,7 @@ public interface PostTagMapper extends BaseMapper<PostTag> {
      * @return
      */
     @Select("<script>" +
-            "SELECT pt.tag_id, t.name, t.type, COUNT(pt.post_id) as usage_count, COALESCE(SUM(p.hot_score), 0) as total_hot_score, " +
+            "SELECT pt.tag_id, t.name, COUNT(pt.post_id) as usage_count, COALESCE(SUM(p.hot_score), 0) as total_hot_score, " +
             "(COUNT(pt.post_id) * 1 + COALESCE(SUM(p.hot_score), 0) * 0.1) as weighted_score " +
             "FROM post_tag pt " +
             "LEFT JOIN post p ON pt.post_id = p.id " +
@@ -42,7 +42,7 @@ public interface PostTagMapper extends BaseMapper<PostTag> {
             "<if test='section != null and section != \"\"'>" +
             "  AND p.section = #{section} " +
             "</if>" +
-            "GROUP BY pt.tag_id, t.name, t.type " +
+            "GROUP BY pt.tag_id, t.name " +
             "ORDER BY weighted_score DESC " +
             "LIMIT #{limit}" +
             "</script>")

@@ -18,8 +18,8 @@ import com.cosforum.mapper.PunishMapper;
 import com.cosforum.mapper.UserMapper;
 import com.cosforum.service.CommentService;
 import com.cosforum.service.NotifyService;
+import com.cosforum.service.NotifyService;
 import com.cosforum.service.PostService;
-import com.cosforum.util.MentionParser;
 import com.cosforum.util.SensitiveWordFilter;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -40,21 +40,19 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
     private final UserMapper userMapper;
     private final PostService postService;
     private final SensitiveWordFilter sensitiveWordFilter;
-    private final MentionParser mentionParser;
     private final NotifyService notifyService;
     private final ObjectMapper objectMapper;
     private final PunishMapper punishMapper;
     private final com.cosforum.mapper.CommentLikeMapper commentLikeMapper;
 
     public CommentServiceImpl(PostMapper postMapper, UserMapper userMapper, PostService postService, 
-                              SensitiveWordFilter sensitiveWordFilter, MentionParser mentionParser,
+                              SensitiveWordFilter sensitiveWordFilter,
                               NotifyService notifyService, ObjectMapper objectMapper, PunishMapper punishMapper,
                               com.cosforum.mapper.CommentLikeMapper commentLikeMapper) {
         this.postMapper = postMapper;
         this.userMapper = userMapper;
         this.postService = postService;
         this.sensitiveWordFilter = sensitiveWordFilter;
-        this.mentionParser = mentionParser;
         this.notifyService = notifyService;
         this.objectMapper = objectMapper;
         this.punishMapper = punishMapper;
@@ -111,11 +109,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
             throw new BusinessException(ErrorCode.VALIDATION_FAILED.getCode(), "评论失败，包含违禁词：" + String.join(", ", uniqueWords));
         }
         
-        // 解析@用户提醒
-        String atUsersJson = mentionParser.parseAndGetUserIdsJson(request.getContent());
-        
         comment.setContent(request.getContent());
-        comment.setAtUsers(atUsersJson);
         comment.setStatus(0);
         comment.setLikeCount(0);
 
@@ -164,25 +158,6 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
                     notifyService.sendNotify(parentCommenterId, "reply", comment.getId(), content);
                     notifiedUserIds.add(parentCommenterId);
                 }
-            }
-        }
-
-        // 3. 通知被@的用户（排除已通知的用户、评论者本人、作品作者）
-        if (comment.getAtUsers() != null && !comment.getAtUsers().isEmpty()) {
-            try {
-                List<Long> atUserIds = objectMapper.readValue(comment.getAtUsers(), new TypeReference<List<Long>>() {});
-                for (Long atUserId : atUserIds) {
-                    // 排除评论者本人、作品作者、已通知的用户
-                    if (!atUserId.equals(commenterId) 
-                        && !atUserId.equals(post.getAuthorId())
-                        && !notifiedUserIds.contains(atUserId)) {
-                        String content = String.format("%s 在评论中@了您", commenterName);
-                        notifyService.sendNotify(atUserId, "mention", comment.getId(), content);
-                        notifiedUserIds.add(atUserId);
-                    }
-                }
-            } catch (Exception e) {
-                // 忽略JSON解析错误
             }
         }
     }

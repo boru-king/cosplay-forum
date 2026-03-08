@@ -208,6 +208,7 @@ const form = reactive({
 })
 
 const auditReason = ref('')
+const tagOptions = ref([])
 
 // 图片文件列表（用于编辑模式）
 const imageFileList = computed(() => {
@@ -218,10 +219,16 @@ const imageFileList = computed(() => {
   }))
 })
 
-const tagOptions = ref([])
-
 const rules = {
   title: [{ required: true, message: '请输入标题', trigger: 'blur' }]
+}
+
+// 处理标签变更
+const handleTagChange = (val) => {
+  // 仅在 val 为空时处理
+  if (!val) {
+    form.tags = []
+  }
 }
 
 // 简单的富文本命令执行
@@ -233,7 +240,7 @@ const execCmd = (command, value = null) => {
 
 const loadTags = async () => {
   try {
-    const tags = await tagApi.getHotTags(null, 50)
+    const tags = await tagApi.getHotTags(50)
     tagOptions.value = tags.map(t => t.name)
   } catch (error) {
     console.error('加载标签失败:', error)
@@ -478,9 +485,13 @@ const handleSubmit = async () => {
   await formRef.value.validate()
   loading.value = true
   try {
+    const postData = {
+      ...form,
+      status: 0 // 发布状态
+    }
+    
     if (isEditMode.value && postId.value) {
-      // 编辑模式：更新作品
-      await postApi.updatePost(postId.value, form)
+      await postApi.updatePost(postId.value, postData)
       // 如果作品被驳回，重新提交审核
       if (auditReason.value) {
         await postApi.resubmitForAudit(postId.value)
@@ -490,8 +501,7 @@ const handleSubmit = async () => {
     } else {
       // 新建模式：创建作品
       // 确保发布时status为0（正常状态），而不是2（草稿状态）
-      const submitForm = { ...form, status: 0 }
-      await postApi.createPost(submitForm)
+      await postApi.createPost(postData)
       ElMessage.success('发布成功')
       router.push(`/user/${userStore.userInfo.id}`)
     }

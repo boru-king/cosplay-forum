@@ -739,7 +739,8 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
 
         for (String tagName : tagNames) {
             if (tagName == null || tagName.trim().isEmpty()) continue;
-            Tag tag = tagService.getOrCreateTag(tagName.trim(), "general");
+            
+            Tag tag = tagService.getOrCreateTag(tagName.trim());
             if (tag != null && tag.getId() != null) {
                 PostTag postTag = new PostTag();
                 postTag.setPostId(postId);

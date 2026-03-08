@@ -31,12 +31,11 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, Tag> implements TagSe
     }
 
     @Override
-    public Tag getOrCreateTag(String name, String type) {
+    public Tag getOrCreateTag(String name) {
         if (name == null || name.trim().isEmpty()) {
             throw new IllegalArgumentException("标签名称不能为空");
         }
         String trimmedName = name.trim();
-        String trimmedType = (type != null && !type.trim().isEmpty()) ? type.trim() : "general";
         // 由于数据库对 name 有唯一约束（uk_tag_name），这里按 name 唯一处理
         Tag existing = this.getOne(new LambdaQueryWrapper<Tag>()
                 .eq(Tag::getName, trimmedName));
@@ -45,7 +44,6 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, Tag> implements TagSe
         }
         Tag tag = new Tag();
         tag.setName(trimmedName);
-        tag.setType(trimmedType);
         tag.setHotScore(0L);
         try {
             this.save(tag);
@@ -59,8 +57,8 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, Tag> implements TagSe
 
     @Override
     @SuppressWarnings("unchecked")
-    public List<TagResponse> getHotTags(String type, Integer limit, Integer days, String section) {
-        // 统一标签系统，忽略 type 参数
+    public List<TagResponse> getHotTags(Integer limit, Integer days, String section) {
+        // 统一标签系统
         int limitVal = (limit != null ? limit : 10);
         
         // 构建包含所有参数的缓存键
@@ -83,55 +81,30 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, Tag> implements TagSe
             for (Map<String, Object> m : topTagMaps) {
                 Long tagId = Long.valueOf(m.get("tag_id").toString());
                 String tagName = (String) m.get("name");
-                String tagType = (String) m.get("type");
                 // 获取加权后的分数，如果没有则使用使用次数
                 Object scoreObj = m.get("weighted_score");
-                if (scoreObj == null) {
-                    scoreObj = m.get("usage_count");
-                }
-                // 转换分数，处理可能的类型（Double, BigDecimal, Long等）
-                Long hotScore = 0L;
-                if (scoreObj instanceof Number) {
-                    hotScore = ((Number) scoreObj).longValue();
-                }
+                Long hotScore = scoreObj != null ? ((Number) scoreObj).longValue() : 0L;
                 
                 result.add(TagResponse.builder()
                         .id(tagId)
                         .name(tagName)
-                        .type(tagType)
                         .hotScore(hotScore)
                         .build());
             }
         } else {
-            // Fallback: 如果 post_tag 表为空，直接查询 Tag 表（仅当无筛选条件时）
-            if (days == null && section == null) {
-                LambdaQueryWrapper<Tag> fallbackWrapper = new LambdaQueryWrapper<Tag>()
-                        .orderByDesc(Tag::getHotScore)
-                        .last("LIMIT " + limitVal);
-                List<Tag> tags = this.list(fallbackWrapper);
-                result = tags.stream()
-                        .map(tag -> TagResponse.builder()
-                                .id(tag.getId())
-                                .name(tag.getName())
-                                .type(tag.getType())
-                                .hotScore(tag.getHotScore())
-                                .build())
-                        .collect(Collectors.toList());
-            } else {
-                result = new ArrayList<>();
-            }
+            result = new ArrayList<>();
         }
         
-        // 写入缓存，过期时间30分钟
-        redisTemplate.opsForValue().set(cacheKey, result, 30, TimeUnit.MINUTES);
+        // 写入缓存，过期时间10分钟
+        redisTemplate.opsForValue().set(cacheKey, result, 10, TimeUnit.MINUTES);
         
         return result;
     }
 
     @Override
     @SuppressWarnings("unchecked")
-    public List<TagResponse> searchTags(String keyword, String type) {
-        // 统一标签系统，忽略 type 参数
+    public List<TagResponse> searchTags(String keyword) {
+        // 统一标签系统
         String cacheKey = CACHE_KEY_SEARCH_TAGS + keyword + ":all";
         
         // 尝试从缓存获取
@@ -150,7 +123,6 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, Tag> implements TagSe
                 .map(tag -> TagResponse.builder()
                         .id(tag.getId())
                         .name(tag.getName())
-                        .type(tag.getType())
                         .hotScore(tag.getHotScore())
                         .build())
                 .collect(Collectors.toList());
@@ -174,11 +146,11 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, Tag> implements TagSe
 
     @Override
     @SuppressWarnings("unchecked")
-    public List<TagResponse> suggestTags(String keyword, String type, Integer limit) {
-        // 统一标签系统，忽略 type 参数
+    public List<TagResponse> suggestTags(String keyword, Integer limit) {
+        // 统一标签系统
         if (keyword == null || keyword.trim().isEmpty()) {
             // 如果没有关键词，返回热门标签
-            return getHotTags(null, limit, null, null);
+            return getHotTags(limit, null, null);
         }
         
         String cacheKey = "cache:suggest_tags:" + keyword + ":all:" + limit;
@@ -200,7 +172,6 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, Tag> implements TagSe
                 .map(tag -> TagResponse.builder()
                         .id(tag.getId())
                         .name(tag.getName())
-                        .type(tag.getType())
                         .hotScore(tag.getHotScore())
                         .build())
                 .collect(Collectors.toList());

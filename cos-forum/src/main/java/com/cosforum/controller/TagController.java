@@ -19,18 +19,16 @@ public class TagController {
 
     @GetMapping("/hot")
     public ApiResponse<List<TagResponse>> getHotTags(
-            @RequestParam(required = false) String type,
             @RequestParam(defaultValue = "10") Integer limit,
             @RequestParam(required = false) Integer days,
             @RequestParam(required = false) String section) {
-        return ApiResponse.success(tagService.getHotTags(type, limit, days, section));
+        return ApiResponse.success(tagService.getHotTags(limit, days, section));
     }
 
     @GetMapping("/search")
     public ApiResponse<List<TagResponse>> searchTags(
-            @RequestParam String keyword,
-            @RequestParam(required = false) String type) {
-        return ApiResponse.success(tagService.searchTags(keyword, type));
+            @RequestParam String keyword) {
+        return ApiResponse.success(tagService.searchTags(keyword));
     }
 
     /**
@@ -39,8 +37,7 @@ public class TagController {
     @GetMapping("/suggest")
     public ApiResponse<List<TagResponse>> suggestTags(
             @RequestParam String keyword,
-            @RequestParam(required = false) String type,
             @RequestParam(defaultValue = "10") Integer limit) {
-        return ApiResponse.success(tagService.suggestTags(keyword, type, limit));
+        return ApiResponse.success(tagService.suggestTags(keyword, limit));
     }
 }

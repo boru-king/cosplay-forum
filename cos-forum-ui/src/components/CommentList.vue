@@ -24,19 +24,6 @@
             class="custom-textarea"
           />
           <div class="input-footer">
-            <div class="mentioned-users" v-if="mentionedUsers.length > 0">
-              <span class="label">已@: </span>
-              <el-tag
-                v-for="user in mentionedUsers"
-                :key="user"
-                size="small"
-                type="info"
-                closable
-                @close="removeMention(user)"
-              >
-                {{ user }}
-              </el-tag>
-            </div>
             <div class="actions">
               <el-button type="primary" @click="handleSubmit" :loading="loading" round>
                 发布评论
@@ -187,19 +174,6 @@
     <!-- 悬浮评论栏 -->
     <div class="sticky-comment-bar" v-if="userStore.token && showStickyBar">
       <div class="sticky-bar-content">
-        <div class="sticky-mentioned" v-if="mentionedUsers.length > 0">
-          <span class="label">已@: </span>
-          <el-tag
-            v-for="user in mentionedUsers"
-            :key="user"
-            size="small"
-            type="info"
-            closable
-            @close="removeMention(user)"
-          >
-            {{ user }}
-          </el-tag>
-        </div>
         <div class="sticky-input-row">
           <el-input
             v-model="commentContent"
@@ -293,7 +267,6 @@ const loading = ref(false)
 const commentContent = ref('')
 const replyTo = ref(null)
 const replyContent = ref('')
-const mentionedUsers = ref([])
 const replyVisibleCountMap = ref({})
 const commentFormRef = ref(null)
 const showStickyBar = ref(false)
@@ -462,7 +435,6 @@ const handleSubmit = async () => {
     })
     ElMessage.success('评论发布成功')
     commentContent.value = ''
-    mentionedUsers.value = []
     loadComments()
     // 触发父组件更新评论数
     emit('comment-added')
@@ -499,7 +471,6 @@ const handleSubmitReply = async (targetComment) => {
     ElMessage.success('回复发布成功')
     replyTo.value = null
     replyContent.value = ''
-    mentionedUsers.value = []
     loadComments()
   } catch (error) {
     console.error('发布回复失败:', error)
@@ -576,11 +547,10 @@ const formatTime = (time) => {
   return date.toLocaleDateString('zh-CN')
 }
 
-// 格式化评论内容，高亮@用户
+// 格式化评论内容
 const formatCommentContent = (content) => {
   if (!content) return ''
-  // 将@用户名转换为高亮显示
-  return content.replace(/@([\w\u4e00-\u9fa5]+)/g, '<span style="color: #409EFF; font-weight: 500;">@$1</span>')
+  return content
 }
 
 const getVisibleReplies = (comment) => {
