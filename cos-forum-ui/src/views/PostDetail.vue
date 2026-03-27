@@ -30,9 +30,6 @@
               <template #default>
                 <div class="audit-reject-content">
                   <p>驳回原因：{{ post.auditReason || '不符合社区规范' }}</p>
-                  <el-button type="primary" link @click="handleResubmit">
-                    修改后重新提交审核
-                  </el-button>
                 </div>
               </template>
             </el-alert>

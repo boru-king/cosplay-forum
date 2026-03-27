@@ -2,13 +2,9 @@ package com.cosforum.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.cosforum.entity.Permission;
 import com.cosforum.entity.Role;
-import com.cosforum.entity.RolePermission;
 import com.cosforum.entity.UserRole;
-import com.cosforum.mapper.PermissionMapper;
 import com.cosforum.mapper.RoleMapper;
-import com.cosforum.mapper.RolePermissionMapper;
 import com.cosforum.mapper.UserRoleMapper;
 import com.cosforum.service.RoleService;
 import org.springframework.stereotype.Service;
@@ -21,15 +17,9 @@ import java.util.stream.Collectors;
 public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements RoleService {
 
     private final UserRoleMapper userRoleMapper;
-    private final RolePermissionMapper rolePermissionMapper;
-    private final PermissionMapper permissionMapper;
 
-    public RoleServiceImpl(UserRoleMapper userRoleMapper,
-                          RolePermissionMapper rolePermissionMapper,
-                          PermissionMapper permissionMapper) {
+    public RoleServiceImpl(UserRoleMapper userRoleMapper) {
         this.userRoleMapper = userRoleMapper;
-        this.rolePermissionMapper = rolePermissionMapper;
-        this.permissionMapper = permissionMapper;
     }
 
     @Override
@@ -77,34 +67,4 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
                 .map(Role::getCode)
                 .collect(Collectors.toList());
     }
-
-    @Override
-    public List<String> getUserPermissions(Long userId) {
-        List<Role> roles = getUserRoles(userId);
-        if (roles.isEmpty()) {
-            return List.of();
-        }
-        List<Long> roleIds = roles.stream()
-                .map(Role::getId)
-                .collect(Collectors.toList());
-        
-        List<RolePermission> rolePermissions = rolePermissionMapper.selectList(
-                new LambdaQueryWrapper<RolePermission>()
-                        .in(RolePermission::getRoleId, roleIds));
-        
-        List<Long> permissionIds = rolePermissions.stream()
-                .map(RolePermission::getPermissionId)
-                .distinct()
-                .collect(Collectors.toList());
-        
-        if (permissionIds.isEmpty()) {
-            return List.of();
-        }
-        
-        List<Permission> permissions = permissionMapper.selectBatchIds(permissionIds);
-        return permissions.stream()
-                .map(Permission::getCode)
-                .collect(Collectors.toList());
-    }
 }
-

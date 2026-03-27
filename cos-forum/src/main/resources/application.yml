@@ -38,8 +38,8 @@ mybatis-plus:
 
 jwt:
   secret: "cosforum2026@springboot&redis&mysql80#randomkey"
-  access-token-expire-minutes: 60
-  refresh-token-expire-days: 7
+  access-token-expire-minutes: 10080 # 7天
+  refresh-token-expire-days: 30
 
 springdoc:
   api-docs:

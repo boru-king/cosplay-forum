@@ -25,7 +25,6 @@ import com.cosforum.mapper.PostMapper;
 import com.cosforum.mapper.PostTagMapper;
 import com.cosforum.mapper.PunishMapper;
 import com.cosforum.mapper.TagMapper;
-import com.cosforum.mapper.TopicPostMapper;
 import com.cosforum.mapper.UserMapper;
 import com.cosforum.service.AdminService;
 import com.cosforum.service.PostService;
@@ -56,7 +55,6 @@ public class AdminServiceImpl implements AdminService {
     private final AppealMapper appealMapper;
     private final TagMapper tagMapper;
     private final PostTagMapper postTagMapper;
-    private final TopicPostMapper topicPostMapper;
     private final OpLogUtil opLogUtil;
     private final RoleService roleService;
     private final OpLogMapper opLogMapper;
@@ -80,7 +78,6 @@ public class AdminServiceImpl implements AdminService {
             AppealMapper appealMapper,
             TagMapper tagMapper,
             PostTagMapper postTagMapper,
-            TopicPostMapper topicPostMapper,
             OpLogUtil opLogUtil,
             RoleService roleService,
             OpLogMapper opLogMapper,
@@ -99,7 +96,6 @@ public class AdminServiceImpl implements AdminService {
         this.appealMapper = appealMapper;
         this.tagMapper = tagMapper;
         this.postTagMapper = postTagMapper;
-        this.topicPostMapper = topicPostMapper;
         this.opLogUtil = opLogUtil;
         this.roleService = roleService;
         this.opLogMapper = opLogMapper;
@@ -352,16 +348,13 @@ public class AdminServiceImpl implements AdminService {
         // 3. 删除关联的收藏
         favoriteItemMapper.delete(new LambdaQueryWrapper<FavoriteItem>().eq(FavoriteItem::getPostId, postId));
         
-        // 4. 删除关联的话题
-        topicPostMapper.delete(new LambdaQueryWrapper<TopicPost>().eq(TopicPost::getPostId, postId));
-        
-        // 5. 删除关联的评论（物理删除）
+        // 4. 删除关联的评论（物理删除）
         commentMapper.delete(new LambdaQueryWrapper<Comment>().eq(Comment::getPostId, postId));
         
-        // 6. 删除上传的图片文件
+        // 5. 删除上传的图片文件
         deletePostImages(post);
         
-        // 7. 物理删除作品记录（绕过逻辑删除）
+        // 6. 物理删除作品记录（绕过逻辑删除）
         postMapper.physicalDeleteById(postId);
 
         // 发送通知给作者（在删除后，因为post已经被删除）
@@ -1098,3 +1091,11 @@ public class AdminServiceImpl implements AdminService {
         });
     }
 }
+
+
+
+
+
+
+
+

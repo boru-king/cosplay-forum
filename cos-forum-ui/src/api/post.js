@@ -16,16 +16,6 @@ export const postApi = {
     return request.post('/posts', data)
   },
 
-  // 更新作品
-  updatePost(id, data) {
-    return request.put(`/posts/${id}`, data)
-  },
-
-  // 重新提交审核
-  resubmitForAudit(postId) {
-    return request.post(`/posts/${postId}/resubmit`)
-  },
-
   // 获取用户的草稿
   getDraft() {
     return request.get('/posts/draft')

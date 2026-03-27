@@ -18,7 +18,7 @@
           <el-form-item prop="username">
             <el-input 
               v-model="form.username" 
-              placeholder="用户名 (3-20字符)" 
+              placeholder="用户名 (4-10字符)" 
               prefix-icon="User"
             />
           </el-form-item>
@@ -109,11 +109,14 @@ const validateConfirmPassword = (rule, value, callback) => {
 const rules = {
   username: [
     { required: true, message: '请输入用户名', trigger: 'blur' },
-    { min: 3, max: 20, message: '用户名长度为3-20个字符', trigger: 'blur' }
+    { min: 4, max: 10, message: '用户名长度为4-10个字符', trigger: 'blur' },
+    { pattern: /^[a-zA-Z0-9_]+$/, message: '用户名只能包含英文字母、数字和下划线', trigger: 'blur' }
   ],
   email: [
     { required: true, message: '请输入邮箱', trigger: 'blur' },
-    { type: 'email', message: '请输入正确的邮箱格式', trigger: 'blur' }
+    { type: 'email', message: '请输入正确的邮箱格式', trigger: 'blur' },
+    { max: 50, message: '邮箱长度不能超过50个字符', trigger: 'blur' },
+    { pattern: /^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\.[A-Za-z]+$/, message: '邮箱不能包含中文等特殊字符', trigger: 'blur' }
   ],
   password: [
     { required: true, message: '请输入密码', trigger: 'blur' },

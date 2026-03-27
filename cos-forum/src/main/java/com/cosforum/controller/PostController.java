@@ -8,7 +8,6 @@ import com.cosforum.common.exception.BusinessException;
 import com.cosforum.dto.PostCreateRequest;
 import com.cosforum.dto.PostQueryRequest;
 import com.cosforum.dto.PostResponse;
-import com.cosforum.dto.PostUpdateRequest;
 import com.cosforum.entity.User;
 import com.cosforum.mapper.UserMapper;
 import com.cosforum.service.PostService;
@@ -39,28 +38,6 @@ public class PostController {
         User user = getUserFromAuth(authentication);
         Long postId = postService.createPost(user.getId(), request);
         return ApiResponse.success(postId);
-    }
-
-    @PutMapping("/{postId}")
-    public ApiResponse<Void> updatePost(
-            @PathVariable Long postId,
-            @Valid @RequestBody PostUpdateRequest request,
-            Authentication authentication) {
-        User user = getUserFromAuth(authentication);
-        postService.updatePost(postId, user.getId(), request);
-        return ApiResponse.success(null);
-    }
-
-    /**
-     * 重新提交审核
-     */
-    @PostMapping("/{postId}/resubmit")
-    public ApiResponse<Void> resubmitForAudit(
-            @PathVariable Long postId,
-            Authentication authentication) {
-        User user = getUserFromAuth(authentication);
-        postService.resubmitForAudit(postId, user.getId());
-        return ApiResponse.success(null);
     }
 
     @DeleteMapping("/{postId}")

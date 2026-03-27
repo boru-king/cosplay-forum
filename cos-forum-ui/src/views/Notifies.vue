@@ -19,13 +19,15 @@
             </el-menu-item>
             <el-menu-item index="unread">
               <el-icon><Message /></el-icon>
-              <span>未读消息</span>
-              <el-badge 
-                v-if="unreadCount > 0" 
-                :value="unreadCount" 
-                :max="99" 
-                class="menu-badge" 
-              />
+              <div class="menu-item-content">
+                <span>未读消息</span>
+                <el-badge 
+                  v-if="unreadCount > 0" 
+                  :value="unreadCount" 
+                  :max="99" 
+                  class="menu-badge" 
+                />
+              </div>
             </el-menu-item>
           </el-menu>
         </div>
@@ -297,7 +299,7 @@ const viewUser = (userId) => {
 }
 
 const canAppeal = (notify) => {
-  return ['post_audit_reject', 'post_take_down', 'post_delete', 'user_warn', 'user_mute', 'user_ban'].includes(notify.type)
+  return ['post_audit_reject', 'post_take_down', 'user_warn', 'user_mute', 'user_ban'].includes(notify.type)
 }
 
 const hasActions = (notify) => {
@@ -307,7 +309,7 @@ const hasActions = (notify) => {
 const handleAppeal = (notify) => {
   let query = {}
   
-  if (['post_audit_reject', 'post_take_down', 'post_delete'].includes(notify.type)) {
+  if (['post_audit_reject', 'post_take_down'].includes(notify.type)) {
     query = {
       type: 'content',
       targetType: 'post',
@@ -435,8 +437,30 @@ onMounted(() => {
 
 :deep(.el-menu-item) {
   height: 50px;
+  line-height: 50px;
   margin: 4px 8px;
   border-radius: 6px;
+  display: flex;
+  align-items: center;
+}
+
+:deep(.el-menu-item .el-icon) {
+  margin-right: 8px;
+  width: 24px;
+  text-align: center;
+  font-size: 18px;
+  vertical-align: middle;
+}
+
+.menu-item-content {
+  display: flex;
+  align-items: center;
+  gap: 8px; /* 文字和数字之间的间距 */
+}
+
+.menu-badge {
+  display: flex;
+  align-items: center;
 }
 
 :deep(.el-menu-item.is-active) {

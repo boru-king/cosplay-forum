@@ -2,16 +2,6 @@
   <div class="post-create-page">
     <Header />
     <div class="container main-container">
-      <!-- 如果是编辑被驳回的作品，显示驳回原因 -->
-      <el-alert
-        v-if="isEditMode && auditReason"
-        :title="`驳回原因：${auditReason}`"
-        type="error"
-        :closable="false"
-        show-icon
-        style="margin-bottom: 20px"
-      />
-
       <el-form :model="form" :rules="rules" ref="formRef" class="create-form">
         <el-row :gutter="24">
           <!-- 左侧编辑器区域 -->
@@ -120,18 +110,12 @@
                 </el-form-item>
 
                 <div class="action-buttons">
-                  <el-button 
-                    type="primary" 
-                    size="large" 
-                    @click="handleSubmit" 
-                    :loading="loading" 
-                    class="publish-btn"
-                  >
-                    {{ isEditMode ? '更新发布' : '立即发布' }}
+                  <el-button type="primary" size="large" class="publish-btn" @click="handleSubmit" :loading="loading">
+                    立即发布
                   </el-button>
                   <div class="sub-actions">
-                    <el-button v-if="!isEditMode" @click="handleSaveDraft" plain>保存草稿</el-button>
-                    <el-button @click="router.back()" plain>取消</el-button>
+                    <el-button size="large" @click="handleSaveDraft" plain>保存草稿</el-button>
+                    <el-button size="large" @click="router.back()" plain>取消</el-button>
                   </div>
                 </div>
               </el-card>
@@ -158,7 +142,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, computed, watch, defineComponent, h } from 'vue'
+import { ref, reactive, onMounted, computed, watch, defineComponent, h, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { postApi } from '@/api/post'
@@ -177,8 +161,6 @@ const route = useRoute()
 const userStore = useUserStore()
 const formRef = ref()
 const loading = ref(false)
-const isEditMode = ref(false)
-const postId = ref(null)
 const draftId = ref(null) // 草稿ID
 const uploadUrl = ref('http://localhost:8080/api/upload')
 const editorRef = ref(null)
@@ -207,10 +189,9 @@ const form = reactive({
   section: '其他'
 })
 
-const auditReason = ref('')
 const tagOptions = ref([])
 
-// 图片文件列表（用于编辑模式）
+// 图片文件列表
 const imageFileList = computed(() => {
   if (!form.images || form.images.length === 0) return []
   return form.images.map(url => ({
@@ -409,50 +390,6 @@ const insertImageToContent = (url) => {
   }
 }
 
-// 监听 draft 加载
-watch(() => form.content, (newVal) => {
-  // 只有当编辑器为空或者内容不一致时（且不是正在输入时）才更新
-  // 这里简化处理：如果是首次加载草稿（editor 为空），则设置内容
-  if (editorRef.value && !editorRef.value.innerHTML.trim() && newVal) {
-    editorRef.value.innerHTML = parseContentToHtml(newVal)
-  }
-}, { immediate: true })
-
-const handleRemove = (file) => {
-  // 处理编辑模式下的图片删除
-  if (file.url) {
-    const index = form.images.indexOf(file.url)
-    if (index > -1) {
-      form.images.splice(index, 1)
-    }
-  } else if (file.response && file.response.data && file.response.data.url) {
-    const index = form.images.indexOf(file.response.data.url)
-    if (index > -1) {
-      form.images.splice(index, 1)
-    }
-  }
-}
-
-const loadPost = async () => {
-  if (!postId.value) return
-  try {
-    const post = await postApi.getPostById(postId.value)
-    form.title = post.title || ''
-    form.images = post.images || []
-    form.content = post.content || ''
-    form.roleTags = post.roleTags || []
-    form.seriesTags = post.seriesTags || []
-    form.styleTags = post.styleTags || []
-    form.watermarkFlag = post.watermarkFlag === 1
-    form.status = post.status || 0
-    form.section = post.section || '其他'
-    auditReason.value = post.auditReason || ''
-  } catch (error) {
-    console.error('加载作品失败:', error)
-    ElMessage.error('加载作品失败')
-  }
-}
-
 const syncImagesFromContent = () => {
   // 优先从编辑器 DOM 获取图片列表，确保与所见即所得一致，且与上传限制校验逻辑保持一致
   if (editorRef.value) {
@@ -490,21 +427,10 @@ const handleSubmit = async () => {
       status: 0 // 发布状态
     }
     
-    if (isEditMode.value && postId.value) {
-      await postApi.updatePost(postId.value, postData)
-      // 如果作品被驳回，重新提交审核
-      if (auditReason.value) {
-        await postApi.resubmitForAudit(postId.value)
-      }
-      ElMessage.success('修改成功')
-      router.push(`/posts/${postId.value}`)
-    } else {
-      // 新建模式：创建作品
-      // 确保发布时status为0（正常状态），而不是2（草稿状态）
-      await postApi.createPost(postData)
-      ElMessage.success('发布成功')
-      router.push(`/user/${userStore.userInfo.id}`)
-    }
+    // 创建作品
+    await postApi.createPost(postData)
+    ElMessage.success('发布成功')
+    router.push(`/user/${userStore.userInfo.id}`)
   } catch (error) {
     console.error('操作失败:', error)
     const message = error.response?.data?.message || error.message || '操作失败，请重试'
@@ -534,13 +460,22 @@ const loadDraft = async () => {
   try {
     const draft = await postApi.getDraft()
     if (draft) {
-                draftId.value = draft.id
-                form.title = draft.title || ''
-                form.images = draft.images || []
-                form.content = draft.content || ''
-                form.tags = draft.tags || []
+      draftId.value = draft.id
+      form.title = draft.title || ''
+      form.images = draft.images || []
+      form.content = draft.content || ''
+      form.tags = draft.tags || []
       form.watermarkFlag = draft.watermarkFlag === 1
       form.section = draft.section || '其他'
+      
+      if (form.content) {
+        nextTick(() => {
+          if (editorRef.value) {
+            editorRef.value.innerHTML = parseContentToHtml(form.content)
+          }
+        })
+      }
+      
       ElMessage.info('已恢复上次保存的草稿')
     }
   } catch (error) {
@@ -551,16 +486,8 @@ const loadDraft = async () => {
 
 onMounted(() => {
   loadTags()
-  // 检查是否是编辑模式
-  const editId = route.params.id || route.query.id
-  if (editId) {
-    isEditMode.value = true
-    postId.value = parseInt(editId)
-    loadPost()
-  } else {
-    // 如果不是编辑模式，尝试加载草稿
-    loadDraft()
-  }
+  // 尝试加载草稿
+  loadDraft()
 })
 </script>
 
@@ -739,6 +666,7 @@ onMounted(() => {
 
 .sub-actions .el-button {
   flex: 1;
+  margin-left: 0 !important;
 }
 
 /* 提示卡片 */

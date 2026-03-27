@@ -73,7 +73,7 @@
             <div class="stat-value">{{ followingCount }}</div>
             <div class="stat-label">关注</div>
           </div>
-          <div class="stat-item clickable" @click="activeTab = 'posts'">
+          <div class="stat-item clickable" @click="handleStatClick('posts')">
             <div class="stat-value">{{ userInfo?.postCount || 0 }}</div>
             <div class="stat-label">作品</div>
           </div>
@@ -81,7 +81,7 @@
             <div class="stat-value">{{ userInfo?.likeCount || 0 }}</div>
             <div class="stat-label">获赞</div>
           </div>
-          <div class="stat-item clickable" @click="activeTab = 'favorites'">
+          <div class="stat-item clickable" @click="handleStatClick('favorites')">
             <div class="stat-value">{{ userInfo?.favoriteCount || 0 }}</div>
             <div class="stat-label">收藏</div>
           </div>
@@ -163,7 +163,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onActivated, onUnmounted, computed } from 'vue'
+import { ref, onMounted, onActivated, onUnmounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { User, Calendar, Message, Clock, Edit, StarFilled, Lock, Delete, Plus, Check } from '@element-plus/icons-vue'
@@ -286,6 +286,24 @@ const loadFavoriteFolders = async () => {
 // 处理tab切换
 const handleTabChange = (tabName) => {
   activeTab.value = tabName
+}
+
+// 处理统计数据的点击跳转
+const handleStatClick = (targetTab) => {
+  // 检查目标 Tab 是否允许访问（如果是自己的主页，或者对方开启了相应的展示权限）
+  if (targetTab === 'posts') {
+    if (isOwnProfile.value || homepageConfig.value.showRecentPosts) {
+      activeTab.value = 'posts'
+    } else {
+      ElMessage.warning('该用户未公开近期作品')
+    }
+  } else if (targetTab === 'favorites') {
+    if (isOwnProfile.value || homepageConfig.value.showFavorites) {
+      activeTab.value = 'favorites'
+    } else {
+      ElMessage.warning('该用户未公开收藏夹')
+    }
+  }
 }
 
 // 解析兴趣标签
@@ -484,17 +502,37 @@ const handleFollow = async () => {
   }
 }
 
-onMounted(() => {
-  loadUserInfo()
-  // 根据路由或配置决定默认显示的tab
+// 根据路由或配置决定默认显示的tab
+const setDefaultTab = () => {
   if (route.query.tab === 'favorites') {
     activeTab.value = 'favorites'
   } else if (!(isOwnProfile.value || homepageConfig.value.showRecentPosts)) {
+    // 如果不是自己的主页且不显示作品，强制切换到收藏夹并加载数据
     activeTab.value = 'favorites'
+    loadFavoriteFolders()
+  } else {
+    activeTab.value = 'posts'
   }
+}
+
+onMounted(() => {
+  loadUserInfo().then(() => {
+    setDefaultTab()
+  })
   // 监听收藏变化事件
   window.addEventListener('favorite-changed', handleFavoriteChange)
 })
+
+watch(
+  () => route.params.id,
+  async (newId) => {
+    if (newId && route.name === 'UserProfile') {
+      window.scrollTo(0, 0)
+      await loadUserInfo()
+      setDefaultTab()
+    }
+  }
+)
 
 // 页面激活时刷新（从其他页面返回时）
 onActivated(() => {

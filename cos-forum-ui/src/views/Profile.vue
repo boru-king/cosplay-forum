@@ -406,7 +406,11 @@ const homepageConfig = reactive({
 })
 
 const rules = {
-  email: [{ type: 'email', message: '请输入正确的邮箱格式', trigger: 'blur' }]
+  email: [
+    { type: 'email', message: '请输入正确的邮箱格式', trigger: 'blur' },
+    { max: 50, message: '邮箱长度不能超过50个字符', trigger: 'blur' },
+    { pattern: /^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\.[A-Za-z]+$/, message: '邮箱不能包含中文等特殊字符', trigger: 'blur' }
+  ]
 }
 
 const loadProfile = async () => {

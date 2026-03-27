@@ -8,9 +8,11 @@ import com.cosforum.dto.*;
 import com.cosforum.entity.Post;
 import com.cosforum.entity.FavoriteItem;
 import com.cosforum.entity.User;
+import com.cosforum.entity.Role;
 import com.cosforum.mapper.PostMapper;
 import com.cosforum.mapper.FavoriteItemMapper;
 import com.cosforum.mapper.UserMapper;
+import com.cosforum.mapper.RoleMapper;
 import com.cosforum.security.JwtUtil;
 import com.cosforum.service.AuthUserService;
 import com.cosforum.service.FavoriteFolderService;
@@ -39,6 +41,7 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
     private final FavoriteFolderService favoriteFolderService;
     private final SensitiveWordFilter sensitiveWordFilter;
     private final com.cosforum.mapper.PunishMapper punishMapper;
+    private final RoleMapper roleMapper;
 
     public AuthUserServiceImpl(
             PasswordEncoder passwordEncoder,
@@ -48,7 +51,8 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
             FavoriteItemMapper favoriteItemMapper,
             FavoriteFolderService favoriteFolderService,
             SensitiveWordFilter sensitiveWordFilter,
-            com.cosforum.mapper.PunishMapper punishMapper) {
+            com.cosforum.mapper.PunishMapper punishMapper,
+            RoleMapper roleMapper) {
         this.passwordEncoder = passwordEncoder;
         this.jwtUtil = jwtUtil;
         this.roleService = roleService;
@@ -57,6 +61,7 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
         this.favoriteFolderService = favoriteFolderService;
         this.sensitiveWordFilter = sensitiveWordFilter;
         this.punishMapper = punishMapper;
+        this.roleMapper = roleMapper;
     }
 
     @Override
@@ -73,15 +78,35 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
         user.setUsername(request.getUsername());
         user.setEmail(request.getEmail());
         user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
-        user.setNickname(StringUtils.hasText(request.getNickname()) ? request.getNickname() : request.getUsername());
+        
+        // 处理昵称：如果未填写，则截取用户名作为昵称，确保不超过6个字符
+        String nickname = request.getNickname();
+        if (!StringUtils.hasText(nickname)) {
+            nickname = request.getUsername();
+            if (nickname.length() > 6) {
+                nickname = nickname.substring(0, 6);
+            }
+        }
+        user.setNickname(nickname);
+        
         user.setStatus(0);
         this.save(user);
+        
+        // 为新用户分配默认角色 (USER)
+        try {
+            Role userRole = roleMapper.selectOne(
+                    new LambdaQueryWrapper<Role>().eq(Role::getCode, "USER"));
+            if (userRole != null) {
+                roleService.assignRoleToUser(user.getId(), userRole.getId());
+            }
+        } catch (Exception e) {
+            System.err.println("分配默认角色失败: " + e.getMessage());
+        }
         
         // 为新用户创建默认收藏夹
         try {
             favoriteFolderService.getDefaultFolder(user.getId());
         } catch (Exception e) {
-            // 如果创建失败，记录日志但不影响注册流程
             System.err.println("创建默认收藏夹失败: " + e.getMessage());
         }
         
@@ -143,16 +168,16 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
         if (user == null) {
             throw new BusinessException(ErrorCode.ACCOUNT_NOT_FOUND);
         }
-        
+
         String homepageConfig = user.getHomepageConfig();
         if (!StringUtils.hasText(homepageConfig)) {
             homepageConfig = extractHomepageConfig(user.getIntro());
         }
         String cleanIntro = cleanIntro(user.getIntro());
-        
+
         // 加载用户角色
         List<String> roles = roleService.getUserRoleCodes(user.getId());
-        
+
         return UserProfileResponse.builder()
                 .id(user.getId())
                 .username(user.getUsername())
@@ -384,27 +409,23 @@ public class AuthUserServiceImpl extends ServiceImpl<UserMapper, User> implement
         if (user == null) {
             throw new UsernameNotFoundException("user not found");
         }
-        
-        // 加载用户角色和权限
+
+        // 加载用户角色
         List<String> roleCodes = roleService.getUserRoleCodes(user.getId());
-        List<String> permissions = roleService.getUserPermissions(user.getId());
-        
+
         List<SimpleGrantedAuthority> authorities = roleCodes.stream()
                 .map(code -> new SimpleGrantedAuthority("ROLE_" + code))
                 .collect(Collectors.toList());
-        authorities.addAll(permissions.stream()
-                .map(SimpleGrantedAuthority::new)
-                .collect(Collectors.toList()));
-        
+
         // 如果没有角色，默认给USER角色
         if (authorities.isEmpty()) {
             authorities.add(new SimpleGrantedAuthority("ROLE_USER"));
         }
-        
+
         // 核心修复：根据用户 status 字段设置账号状态
         // 假设 status 为 0 表示正常，其他值表示封禁或禁用
         boolean enabled = (user.getStatus() == 0);
-        
+
         return new org.springframework.security.core.userdetails.User(
                 user.getUsername(),
                 user.getPasswordHash(),

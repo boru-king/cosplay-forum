@@ -11,7 +11,6 @@ import com.cosforum.entity.*;
 import com.cosforum.mapper.*;
 import com.cosforum.service.PostService;
 import com.cosforum.service.TagService;
-import com.cosforum.service.TopicService;
 import com.cosforum.service.RoleService;
 import com.cosforum.util.ImageWatermarkUtil;
 import com.cosforum.util.SensitiveWordFilter;
@@ -38,8 +37,6 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
     private final PostTagMapper postTagMapper;
     private final PostLikeMapper postLikeMapper;
     private final FavoriteItemMapper favoriteItemMapper;
-    private final TopicService topicService;
-    private final TopicPostMapper topicPostMapper;
     private final CommentMapper commentMapper;
     private final PostMapper postMapper;
     private final ObjectMapper objectMapper;
@@ -54,20 +51,16 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
 
     public PostServiceImpl(UserMapper userMapper, TagService tagService,
                           TagMapper tagMapper, PostTagMapper postTagMapper, PostLikeMapper postLikeMapper,
-                          FavoriteItemMapper favoriteItemMapper, TopicService topicService,
-                          TopicPostMapper topicPostMapper, CommentMapper commentMapper,
+                          FavoriteItemMapper favoriteItemMapper, CommentMapper commentMapper,
                           PostMapper postMapper, ObjectMapper objectMapper,
                           SensitiveWordFilter sensitiveWordFilter, ImageWatermarkUtil imageWatermarkUtil,
-                          PunishMapper punishMapper, RoleService roleService,
-                          UserFollowMapper userFollowMapper) {
+                          PunishMapper punishMapper, RoleService roleService, UserFollowMapper userFollowMapper) {
         this.userMapper = userMapper;
         this.tagService = tagService;
         this.tagMapper = tagMapper;
         this.postTagMapper = postTagMapper;
         this.postLikeMapper = postLikeMapper;
         this.favoriteItemMapper = favoriteItemMapper;
-        this.topicService = topicService;
-        this.topicPostMapper = topicPostMapper;
         this.commentMapper = commentMapper;
         this.postMapper = postMapper;
         this.objectMapper = objectMapper;
@@ -198,106 +191,6 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
 
     @Override
     @Transactional
-    public void updatePost(Long postId, Long authorId, PostUpdateRequest request) {
-        // 检查用户是否被禁言
-        if (isUserMuted(authorId)) {
-            throw new BusinessException(ErrorCode.FORBIDDEN.getCode(), "您已被禁言，无法修改作品");
-        }
-        
-        Post post = this.getById(postId);
-        if (post == null) {
-            throw new BusinessException(ErrorCode.NOT_FOUND);
-        }
-        if (!post.getAuthorId().equals(authorId)) {
-            throw new BusinessException(ErrorCode.FORBIDDEN);
-        }
-
-        List<String> sensitiveWords = new ArrayList<>();
-        if (StringUtils.hasText(request.getTitle())) {
-            sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(request.getTitle()));
-        }
-        if (request.getContent() != null && StringUtils.hasText(request.getContent())) {
-            // 过滤掉图片标签 [img:...] 和格式化标签后再进行敏感词检测
-            String contentCleaned = request.getContent()
-                    .replaceAll("\\[img:.*?\\]", "")
-                    .replaceAll("\\[/?(b|i|quote)\\]", "");
-            if (StringUtils.hasText(contentCleaned)) {
-                sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(contentCleaned));
-            }
-        }
-        if (request.getTags() != null && !request.getTags().isEmpty()) {
-            for (String tagName : request.getTags()) {
-                if (org.springframework.util.StringUtils.hasText(tagName)) {
-                    sensitiveWords.addAll(sensitiveWordFilter.findSensitiveWords(tagName));
-                }
-            }
-        }
-
-        if (!sensitiveWords.isEmpty()) {
-            List<String> uniqueWords = sensitiveWords.stream().distinct().collect(Collectors.toList());
-            uniqueWords.forEach(sensitiveWordFilter::recordHit);
-            throw new BusinessException(ErrorCode.VALIDATION_FAILED.getCode(), "修改失败，包含违禁词：" + String.join(", ", uniqueWords));
-        }
-
-        if (StringUtils.hasText(request.getTitle())) {
-            post.setTitle(request.getTitle());
-        }
-        if (request.getContent() != null) {
-            post.setContent(request.getContent());
-        }
-        if (request.getWatermarkFlag() != null) {
-            post.setWatermarkFlag(request.getWatermarkFlag() ? 1 : 0);
-        }
-        if (request.getStatus() != null) {
-            post.setStatus(request.getStatus());
-        }
-        if (request.getSection() != null) {
-            post.setSection(request.getSection());
-        }
-        if (request.getImages() != null) {
-            try {
-                post.setImages(objectMapper.writeValueAsString(request.getImages()));
-            } catch (Exception e) {
-                throw new BusinessException(ErrorCode.SYSTEM_ERROR);
-            }
-        }
-
-        // 更新标签
-        if (request.getTags() != null) {
-            setPostTags(post, request.getTags());
-            // 删除旧标签关联
-            postTagMapper.delete(new LambdaQueryWrapper<PostTag>().eq(PostTag::getPostId, postId));
-            // 重新关联标签
-            linkTagsToPost(postId, request.getTags());
-        }
-
-        this.updateById(post);
-    }
-
-    @Override
-    @Transactional
-    public void resubmitForAudit(Long postId, Long authorId) {
-        // 检查用户是否被禁言
-        if (isUserMuted(authorId)) {
-            throw new BusinessException(ErrorCode.FORBIDDEN.getCode(), "您已被禁言，无法重新提交审核");
-        }
-        
-        Post post = this.getById(postId);
-        if (post == null) {
-            throw new BusinessException(ErrorCode.NOT_FOUND);
-        }
-        if (!post.getAuthorId().equals(authorId)) {
-            throw new BusinessException(ErrorCode.FORBIDDEN);
-        }
-        
-        // 重置审核状态为已通过（因为现在是自动过审）
-        post.setAuditStatus(1);
-        post.setAuditReason(null); // 清空驳回原因
-        this.updateById(post);
-    }
-
-    @Override
-    @Transactional
     public void deletePost(Long postId, Long authorId) {
         Post post = this.getById(postId);
         if (post == null) {
@@ -316,16 +209,13 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
         // 3. 删除关联的收藏
         favoriteItemMapper.delete(new LambdaQueryWrapper<FavoriteItem>().eq(FavoriteItem::getPostId, postId));
         
-        // 4. 删除关联的话题
-        topicPostMapper.delete(new LambdaQueryWrapper<TopicPost>().eq(TopicPost::getPostId, postId));
-        
-        // 5. 删除关联的评论（物理删除）
+        // 4. 删除关联的评论（物理删除）
         commentMapper.delete(new LambdaQueryWrapper<Comment>().eq(Comment::getPostId, postId));
         
-        // 6. 删除上传的图片文件
+        // 5. 删除上传的图片文件
         deletePostImages(post);
         
-        // 7. 物理删除作品记录（绕过逻辑删除）
+        // 6. 物理删除作品记录（绕过逻辑删除）
         postMapper.physicalDeleteById(postId);
     }
     
@@ -477,24 +367,6 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
         // 展区筛选
         if (StringUtils.hasText(request.getSection())) {
             wrapper.eq(Post::getSection, request.getSection());
-        }
-
-        // 话题筛选（通过topic_post表关联）
-        if (request.getTopicId() != null) {
-            List<TopicPost> topicPosts = topicPostMapper.selectList(
-                    new LambdaQueryWrapper<TopicPost>()
-                            .eq(TopicPost::getTopicId, request.getTopicId()));
-            
-            if (topicPosts.isEmpty()) {
-                // 如果话题下没有作品，返回空结果
-                wrapper.eq(Post::getId, -1); // 不可能匹配的条件
-            } else {
-                List<Long> postIds = topicPosts.stream()
-                        .map(TopicPost::getPostId)
-                        .distinct()
-                        .collect(Collectors.toList());
-                wrapper.in(Post::getId, postIds);
-            }
         }
 
         // 标签筛选（通过post_tag表关联）
@@ -1122,3 +994,19 @@ public class PostServiceImpl extends ServiceImpl<PostMapper, Post> implements Po
         return responsePage;
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
